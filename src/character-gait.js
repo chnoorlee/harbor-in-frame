@@ -1,69 +1,92 @@
 const TAU = Math.PI * 2;
+const THIGH = .393, SHIN = .398;
 const clamp01 = value => Math.max(0, Math.min(1, Number.isFinite(value) ? value : 0));
 const mix = (a, b, t) => a + (b - a) * t;
+const ease = t => { const x = clamp01(t); return x * x * (3 - 2 * x); };
 
-// The keys describe one foot, from heel contact through the planted step and
-// recovery to its next contact. The other foot is half a cycle behind it.
-const HIP = [[0, -.43], [.16, -.27], [.42, .15], [.60, .39], [.76, .02], [1, -.43]];
-const KNEE = [[0, .055], [.12, .13], [.38, .045], [.54, .07], [.60, .20], [.76, 1.02], [.88, .56], [1, .055]];
-const SOLE_PITCH = [[0, -.15], [.10, 0], [.42, 0], [.60, .25], [.77, .06], [.92, -.12], [1, -.15]];
-
-function sampleKeys(keys, fraction) {
-  for (let index = 1; index < keys.length; index++) {
-    const [end, value] = keys[index];
-    if (fraction <= end) {
-      const [start, previous] = keys[index - 1];
-      const t = (fraction - start) / (end - start);
-      return mix(previous, value, t * t * (3 - 2 * t));
-    }
-  }
-  return keys.at(-1)[1];
+function proportions(run) {
+  return { reach: mix(.46, .54, run), stance: mix(.52, .50, run), clearance: mix(.056, .095, run) };
 }
 
-/** Local +Z is forward. Positive hip X rotation moves a foot backward;
- * positive knee X rotation folds the shin behind the thigh. All rotations
- * are absolute pose values, so stopping or changing an outfit cannot drift.
- *
- * `phase` is an unbounded cycle angle in radians, `strength` is 0..1. A zero
- * strength returns the same relaxed stance for every phase. Ground contact
- * is still resolved against the dressed character's actual shoe vertices.
- */
-export function sampleCharacterGait(phase, strength) {
-  const amount = clamp01(strength);
+/** Distance travelled during a complete left/right cycle, in authored model
+ * units. The clock uses this same distance so planted shoes do not skate. */
+export function characterStrideLength(strength = 1, run = 0) {
+  const { reach, stance } = proportions(clamp01(run));
+  return 2 * reach * clamp01(strength) / stance;
+}
+
+function trajectory(fraction, reach, stance) {
+  const distance = 2 * reach / stance;
+  if (fraction <= stance) return reach - distance * fraction;
+  // A Hermite recovery keeps the stance velocity at both ends. Unlike easing
+  // every joint between pose keys, it never brakes the planted foot midstep.
+  const u = (fraction - stance) / (1 - stance);
+  const u2 = u * u, u3 = u2 * u;
+  const tangent = -distance * (1 - stance);
+  return (2 * u3 - 3 * u2 + 1) * -reach + (-2 * u3 + 3 * u2) * reach
+    + (2 * u3 - 3 * u2 + u) * tangent;
+}
+
+function soleAngle(fraction, stance) {
+  if (fraction < .10) return mix(-.12, 0, ease(fraction / .10));
+  if (fraction < stance - .10) return 0;
+  if (fraction <= stance) return .22 * ease((fraction - stance + .10) / .10);
+  return mix(.22, -.12, ease((fraction - stance) / (1 - stance)));
+}
+
+/** Local +Z is forward. A positive hip X rotation moves the foot backward;
+ * a positive knee X rotation folds the shin behind the thigh. Phase is the
+ * complete cycle angle in radians; strength and the optional run blend are
+ * 0..1. The model still resolves vertical contact from its actual shoe mesh. */
+export function sampleCharacterGait(phase, strength, run = 0) {
+  const amount = clamp01(strength), running = clamp01(run) * amount;
   const angle = amount > 0 && Number.isFinite(phase) ? ((phase % TAU) + TAU) % TAU : 0;
+  const { reach, stance, clearance } = proportions(running);
   const body = {
-    x: -.018 * amount,
-    y: .025 * Math.cos(angle) * amount,
-    z: mix(.009, .016 * Math.sin(angle), amount),
+    x: -.022 * amount - .018 * running,
+    y: .020 * Math.cos(angle) * amount,
+    z: mix(.009, .012 * Math.sin(angle), amount),
   };
   const legs = [0, 1].map(index => {
     const side = index === 0 ? -1 : 1;
     const footPhase = (angle / TAU + index * .5) % 1;
-    const hip = mix(index === 0 ? -.028 : -.012, sampleKeys(HIP, footPhase), amount);
-    const knee = mix(index === 0 ? .055 : .085, sampleKeys(KNEE, footPhase), amount);
-    const solePitch = sampleKeys(SOLE_PITCH, footPhase) * amount;
-    const armAngle = angle + index * Math.PI - .18;
-    const arm = mix(index === 0 ? -.105 : -.055, -.07 + .30 * Math.cos(armAngle), amount);
+    const supported = footPhase <= stance;
+    const restHip = index === 0 ? -.028 : -.012, restKnee = index === 0 ? .055 : .085;
+    const restingZ = -THIGH * Math.sin(restHip) - SHIN * Math.sin(restHip + restKnee);
+    const z = restingZ * (1 - amount) + trajectory(footPhase, reach * amount, stance);
+    // A softly yielding support knee and a low recovery arc replace the old
+    // high-knee kick. Solve both joints from the ankle path, not independent
+    // angle curves that change the foot's speed in unpredictable ways.
+    const plantedKnee = mix(restKnee, .075 + .07 * Math.sin(Math.PI * Math.min(footPhase, stance) / stance) ** 2, amount);
+    const legLengthSquared = THIGH ** 2 + SHIN ** 2 + 2 * THIGH * SHIN * Math.cos(plantedKnee);
+    const lift = supported ? 0 : clearance * amount * Math.sin(Math.PI * (footPhase - stance) / (1 - stance)) ** 2;
+    const y = -Math.sqrt(Math.max(.01, legLengthSquared - z * z)) + lift;
+    const cosine = Math.max(-1, Math.min(1, (y * y + z * z - THIGH ** 2 - SHIN ** 2) / (2 * THIGH * SHIN)));
+    const knee = Math.acos(cosine);
+    const hip = Math.atan2(-z, -y) - Math.atan2(SHIN * Math.sin(knee), THIGH + SHIN * Math.cos(knee)) - body.x;
+    const solePitch = soleAngle(footPhase, stance) * amount;
+    const armAngle = angle + index * Math.PI - .24;
     return {
       phase: footPhase,
-      stance: footPhase <= .60,
+      stance: supported,
       hip,
       knee,
-      // Cancel the thigh, shin and slight body lean before articulating the
-      // heel/toe. The old fixed multiplier tilted the entire shoe into a ski.
       foot: solePitch - hip - knee - body.x,
       solePitch,
-      roll: side * .012,
-      arm,
-      armYaw: -side * .045,
-      armRoll: side * mix(index === 0 ? .065 : .045, .05, amount),
-      elbow: -(index === 0 ? .23 : .28) - Math.max(0, -Math.cos(armAngle)) * .20 * amount,
+      roll: side * .010,
+      arm: mix(index === 0 ? -.105 : -.055, -.075 + mix(.29, .39, running) * Math.cos(armAngle), amount),
+      armYaw: -side * .035,
+      armRoll: side * mix(index === 0 ? .065 : .045, .045, amount),
+      elbow: -(index === 0 ? .23 : .28) - (.5 - .5 * Math.cos(armAngle)) * mix(.16, .28, running) * amount,
     };
   });
   return {
     body,
+    // Apply only x/z to the body pivot; vertical shoe contact remains the
+    // responsibility of the character's existing support-height solver.
+    shift: { x: -.012 * Math.sin(angle) * amount, z: 0 },
     head: { x: .008 * amount, y: -body.y * .55, z: -body.z * .50 },
-    bag: { x: .018 * amount * Math.sin(angle * 2 - .35), z: -.025 * Math.sin(angle - .22) * amount },
+    bag: { x: .015 * amount * Math.sin(angle * 2 - .35), z: -.022 * Math.sin(angle - .22) * amount },
     legs,
   };
 }

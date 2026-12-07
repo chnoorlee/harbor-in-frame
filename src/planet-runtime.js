@@ -8,6 +8,7 @@ import { OPTIONAL_DISCOVERIES } from './planet-story.js';
 import { createPlanetWorld } from './planet-world.js';
 import { FOLLOW_ELEVATION, MIN_ELEVATION, MAX_ELEVATION, visibleAboveGlobe, followVerticalOffset } from './planet-camera.js';
 import { createFollowSolver } from './follow-camera-solver.js';
+import { createFollowTransport } from './camera-follow-motion.js';
 import { createCameraObstacles } from './camera-obstacles.js';
 import { createStreetNavigation } from './street-navigation.js';
 import { createConversationCamera } from './conversation-camera.js';
@@ -62,6 +63,7 @@ export function createPlanetRuntime({ canvas, onFrame, onInteract, onFerryArriva
   const camera = new THREE.PerspectiveCamera(20, 1, CAMERA_NEAR, 320);
   const obstacles = createCameraObstacles(scene, { radius: CAMERA_CLEARANCE, minDistance: CAMERA_MIN_DISTANCE });
   const followSolver = createFollowSolver(obstacles);
+  const followTransport = createFollowTransport();
   const soloObstacles = createCameraObstacles(scene, { radius: CAMERA_CLEARANCE, minDistance: CAMERA_NEAR, minThickness: .015, minFaceSize: .03, minLength: .25, ignoreInside: false });
   const conversationCamera = createConversationCamera(obstacles, { soloObstacles });
   const footProbe = new THREE.Vector3();
@@ -214,6 +216,8 @@ export function createPlanetRuntime({ canvas, onFrame, onInteract, onFerryArriva
     if (!Array.isArray(position) || position.length !== 3 || !position.every(Number.isFinite)) return;
     temp.fromArray(position);
     if (temp.lengthSq() < 0.01) return;
+    followTransport.reset();
+    followYaw = 0;
     ferry = null;
     conversation = null;
     conversationBlend = 0;
@@ -534,6 +538,7 @@ export function createPlanetRuntime({ canvas, onFrame, onInteract, onFerryArriva
     }), 0, 0, {
       phase: walkCycle.phase,
       strength: walkCycle.strength * (motionOff ? .28 / .59 : 1),
+      run: walkCycle.run,
     });
     place(hero.root, normal, heading, lift);
 
@@ -559,6 +564,9 @@ export function createPlanetRuntime({ canvas, onFrame, onInteract, onFerryArriva
     const scenic = arrivalStart !== null;
     arrivalBlend = motionOff ? Number(scenic) : damp(arrivalBlend, Number(scenic), 5.6, delta);
     ferryBlend = motionOff ? Number(Boolean(ferry)) : damp(ferryBlend, Number(Boolean(ferry)), 4.4, delta);
+    followTransport.update({position:hero.root.position, normal, focus:aim, rotation:camera.quaternion,
+      enabled:mode === 'play' && !intro && !scenic && !conversation && !ferry
+        && playBlend > .995 && arrivalBlend < .005 && conversationBlend < .005 && ferryBlend < .005});
 
     // A held gesture keeps its transported movement basis while the low camera
     // follows the courier into the turn. Releasing a key starts the next gesture.
@@ -570,7 +578,7 @@ export function createPlanetRuntime({ canvas, onFrame, onInteract, onFerryArriva
 
     const aspect = Math.max(0.1, viewport.width / Math.max(1, viewport.height));
     const elevation = lerp(pitch, Math.max(pitch, FERRY_CAMERA_ELEVATION), ferryBlend);
-    const follow = followSolver.solve({ position: hero.root.position, normal, forward, aspect, zoom: currentZoom, elevation, ferry: ferryBlend, preferredYaw: followYaw, manualOrbit: Boolean(drag?.orbit) || time - lastOrbitTime < 1.2 });
+    const follow = followSolver.solve({ position: hero.root.position, normal, forward, aspect, zoom: currentZoom, elevation, ferry: ferryBlend, preferredYaw: followYaw, delta, immediate:motionOff, manualOrbit: Boolean(drag?.orbit) || time - lastOrbitTime < 1.2 });
     followYaw = follow.yaw;
     const safeDistance = follow.distance;
     // Pull in immediately at an obstruction and ease back out once it clears.

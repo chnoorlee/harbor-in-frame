@@ -1,6 +1,7 @@
 import { MathUtils, Quaternion, Vector3 } from 'three';
 import { createFollowPose, FOLLOW_ELEVATION, MIN_ELEVATION, MAX_ELEVATION } from './planet-camera.js';
 import { CHARACTER_UNIT, BODY_HEIGHT, BODY_HALF_WIDTH, CAMERA_NEAR, CAMERA_MIN_DISTANCE } from './character-metrics.js';
+import { recoverFollowYaw } from './camera-follow-motion.js';
 
 const YAW_STEPS = [0, 0.35, -0.35, 0.70, -0.70, 1.13, -1.13, Math.PI / 2, -Math.PI / 2, 2.05, -2.05, 2.55, -2.55, Math.PI];
 const HEIGHT_STEPS = [0.34, 0.48, 0.65, 0.88, 1.12, MAX_ELEVATION];
@@ -87,7 +88,12 @@ export function createFollowSolver(obstacles) {
     const baseElevation = MathUtils.clamp(options.elevation ?? FOLLOW_ELEVATION, MIN_ELEVATION, MAX_ELEVATION);
     const previousYaw = Math.atan2(Math.sin(options.preferredYaw ?? 0), Math.cos(options.preferredYaw ?? 0));
     const aspect = Math.max(0.1, options.aspect ?? 1.4);
-    const yawCount = options.manualOrbit ? 1 : YAW_STEPS.length + 1;
+    const delta = options.delta ?? 1 / 60;
+    const recoveryYaw = options.immediate ? 0 : recoverFollowYaw(previousYaw, delta);
+    const nearbyStep = MathUtils.clamp(delta * 3, .015, .2);
+    const yaws = options.manualOrbit ? [0] : [recoveryYaw, previousYaw, ...YAW_STEPS,
+      previousYaw + nearbyStep, previousYaw - nearbyStep,
+      previousYaw + 2 * nearbyStep, previousYaw - 2 * nearbyStep];
     Object.assign(sampleOptions, options);
     let bestFallback = -Infinity;
     let solved = false;
@@ -100,8 +106,8 @@ export function createFollowSolver(obstacles) {
       if (elevation <= lastElevation + 1e-5) continue;
       lastElevation = elevation;
       let bestScore = Infinity;
-      for (let yawIndex = 0; yawIndex < yawCount; yawIndex++) {
-        const yaw = yawIndex < YAW_STEPS.length ? YAW_STEPS[yawIndex] : previousYaw;
+      for (const candidate of yaws) {
+        const yaw = Math.atan2(Math.sin(candidate), Math.cos(candidate));
         facing.copy(options.forward).addScaledVector(options.normal, -options.forward.dot(options.normal)).normalize();
         facing.applyAxisAngle(options.normal, yaw);
         sampleOptions.forward = facing;
@@ -117,8 +123,8 @@ export function createFollowSolver(obstacles) {
           eye.copy(pose.focus).addScaledVector(pose.back, distance);
           const visibility = bodyVisibility(eye, options.position, options.normal);
           const clear = visibility >= 0.995;
-          const yawChange = Math.abs(Math.atan2(Math.sin(yaw - previousYaw), Math.cos(yaw - previousYaw)));
-          const score = Math.abs(yaw) * 0.24 + yawChange * 0.08
+          const yawChange = Math.abs(Math.atan2(Math.sin(yaw - recoveryYaw), Math.cos(yaw - recoveryYaw)));
+          const score = Math.abs(yaw) * .035 + yawChange * .30
             + (1 - distance / pose.distance) * 0.45;
           if (clear && score < bestScore) {
             bestScore = score;

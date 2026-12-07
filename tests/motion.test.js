@@ -67,12 +67,20 @@ function walkCycle(speed, duration = 1, options) {
   return cycle;
 }
 
-test('walk and run retain their cadence while gentle input slows the steps', () => {
-  assert.ok(Math.abs(walkCycle(WALK_SPEED).phase - 10.8 % (Math.PI * 2)) < 1e-12);
-  assert.ok(Math.abs(walkCycle(RUN_SPEED).phase - 15 % (Math.PI * 2)) < 1e-12);
-  const gentle = walkCycle(WALK_SPEED / 4);
-  assert.ok(Math.abs(gentle.phase - 5.4) < 1e-12, 'gentle walking must not keep full-speed foot cadence');
-  assert.ok(gentle.strength > .49 && gentle.strength < .51);
+test('walking uses its full stride while gentle input shortens and slows the steps', () => {
+  const rate = speed => {
+    const cycle = walkCycle(speed, 3);
+    const before = cycle.phase;
+    cycle.advance(speed, 1 / 120);
+    return {cycle, radiansPerSecond: ((cycle.phase - before + Math.PI * 2) % (Math.PI * 2)) * 120};
+  };
+  const walking = rate(WALK_SPEED), running = rate(RUN_SPEED), gentle = rate(WALK_SPEED / 4);
+  assert.ok(walking.radiansPerSecond > 12 && walking.radiansPerSecond < 17);
+  assert.ok(running.radiansPerSecond > walking.radiansPerSecond && running.radiansPerSecond < 21);
+  assert.ok(Math.abs(gentle.radiansPerSecond / walking.radiansPerSecond - .5) < 1e-6,
+    'gentle walking must not keep full-speed foot cadence');
+  assert.ok(gentle.cycle.strength > .49 && gentle.cycle.strength < .51);
+  assert.ok(running.cycle.run > .99, 'running needs its longer stride as well as a faster cycle');
 });
 
 test('idle, paused and airborne states stop the foot cycle without restarting on a random foot', () => {

@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { sampleCharacterGait } from '../src/character-gait.js';
 import { Vector3 } from 'three';
 import { makeCast } from '../src/planet-characters.js';
+import { createWalkCycle } from '../src/character-motion.js';
+import { CHARACTER_SCALE, WALK_SPEED, RUN_SPEED } from '../src/character-metrics.js';
 
 const TAU = Math.PI * 2;
 function rotations(gait) {
@@ -31,10 +33,10 @@ test('the recovery knee bends while the supporting leg stays nearly straight', (
   const recovering = pose.legs[0], planted = pose.legs[1];
   assert.equal(recovering.stance, false);
   assert.equal(planted.stance, true);
-  assert.ok(recovering.knee > .8, 'the recovering foot needs knee clearance');
+  assert.ok(recovering.knee > .55 && recovering.knee < .90, 'the recovering foot needs clearance without a high-knee kick');
   assert.ok(planted.knee < .16, 'the supporting leg must not crouch with the recovering leg');
   const opposite = sampleCharacterGait(.26 * TAU, 1);
-  assert.ok(opposite.legs[1].knee > .8);
+  assert.ok(opposite.legs[1].knee > .55 && opposite.legs[1].knee < .90);
   assert.ok(opposite.legs[0].knee < .16);
 });
 
@@ -46,7 +48,46 @@ test('planted soles stay level between the heel strike and toe off', () => {
       'the support shoe must not tip up as the hip travels over it');
   }
   assert.ok(sampleCharacterGait(0, 1).legs[0].solePitch < 0, 'heel strike raises the toe');
-  assert.ok(sampleCharacterGait(.60 * TAU, 1).legs[0].solePitch > 0, 'toe off raises the heel');
+  assert.ok(sampleCharacterGait(.52 * TAU, 1).legs[0].solePitch > 0, 'toe off raises the heel');
+});
+
+function ankleZ(gait, index = 0) {
+  const leg = gait.legs[index];
+  return -.393 * Math.sin(leg.hip + gait.body.x) - .398 * Math.sin(leg.hip + leg.knee + gait.body.x);
+}
+
+test('the support ankle travels continuously without stopping at intermediate pose keys', () => {
+  const epsilon = 1e-5;
+  for (const fraction of [0, .12, .16, .38, .42, .52, .76, 1]) {
+    const phase = fraction * TAU;
+    const before = ankleZ(sampleCharacterGait(phase - epsilon, 1));
+    const at = ankleZ(sampleCharacterGait(phase, 1));
+    const after = ankleZ(sampleCharacterGait(phase + epsilon, 1));
+    const incoming = (at - before) / epsilon, outgoing = (after - at) / epsilon;
+    assert.ok(Math.abs(incoming - outgoing) < 1e-4, `ankle velocity jumps at phase ${fraction}`);
+    if (fraction < .52) assert.ok(outgoing < -.2, 'a planted foot must not brake at a pose key');
+  }
+});
+
+test('the measured planted-foot speed cancels world travel at gentle, walk and run speeds', () => {
+  for (const speed of [WALK_SPEED / 4, WALK_SPEED, RUN_SPEED]) {
+    const cycle = createWalkCycle();
+    for (let tick = 0; tick < 360; tick++) cycle.advance(speed, 1 / 120);
+    let checked = 0;
+    const dt = 1 / 240;
+    for (let tick = 0; tick < 480; tick++) {
+      const before = sampleCharacterGait(cycle.phase, cycle.strength, cycle.run);
+      cycle.advance(speed, dt);
+      const after = sampleCharacterGait(cycle.phase, cycle.strength, cycle.run);
+      if (before.legs[0].phase > .12 && before.legs[0].phase < .38) {
+        const footSpeed = (ankleZ(after) - ankleZ(before)) * CHARACTER_SCALE / dt;
+        assert.ok(Math.abs(speed + footSpeed) < speed * .005,
+          `a planted shoe skates at speed ${speed}: residual ${speed + footSpeed}`);
+        checked++;
+      }
+    }
+    assert.ok(checked > 20, 'the test must measure a full set of planted frames');
+  }
 });
 
 test('stopping returns to one relaxed pose regardless of the frozen phase', () => {

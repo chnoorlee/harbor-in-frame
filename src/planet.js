@@ -558,7 +558,13 @@ function showJournal() {
     mainList.append(row(done ? '✓' : '□', story.npc + ' · ' + stop.name,
       done ? button('重讀', () => rereadLetter(stop, story)) : small(index === state.step ? '待送達' : '在郵袋裏')));
   }
-  openPanel(state.step + ' / ' + stops.length, '送信清單', [mainList], [
+  const nextStop = stops[state.step];
+  const direction = paragraph(nextStop
+    ? '下一封：' + PLANET_STORY[nextStop.id].npc + '。' + nextStop.guide
+    : '六封信都已送達。可以重讀街坊的回信，或繼續在維港兩岸走走。');
+  openPanel(state.step + ' / ' + stops.length, '送信清單', [direction, mainList,
+    ...(nextStop ? [paragraph('走近街坊後按 E 或點對話泡泡。解謎時可展開「看提示」；上一封回信也留着下一站的線索。')] : []),
+  ], [
     button('繼續走', () => panel.close(), 'primary'),
     ...(state.step === stops.length ? [button('重看晚歸的船靠岸', watchArrival)] : []),
     button('操作', showHelp),

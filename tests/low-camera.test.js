@@ -91,7 +91,11 @@ test('a three-sided doorway can use the low front view instead of leaving the bo
     assert.ok(pose.clear && solver.isBodyVisible(pose.eye, position, normal));
     assert.equal(pose.elevation, FOLLOW_ELEVATION, 'a clear front view keeps the camera at street level');
     assert.ok(Math.abs(pose.yaw) > Math.PI / 2, 'the original rear half-circle is fully blocked');
-    if (previousYaw) assert.ok(Math.abs(Math.atan2(Math.sin(pose.yaw - previousYaw), Math.cos(pose.yaw - previousYaw))) < .01);
+    if (previousYaw) {
+      assert.equal(Math.sign(pose.yaw), Math.sign(previousYaw), 'small movement must not flip across the doorway');
+      assert.ok(Math.abs(Math.atan2(Math.sin(pose.yaw - previousYaw), Math.cos(pose.yaw - previousYaw))) < .05,
+        'a clear front view may ease toward the back without a sudden camera cut');
+    }
     previousYaw = pose.yaw;
     assertFramed(pose, position, normal, 16 / 9);
   }
@@ -130,8 +134,37 @@ test('manual orbit preserves the requested side and open areas return behind the
   assert.equal(pose.yaw, 0);
   assert.equal(pose.elevation, FOLLOW_ELEVATION);
   assert.ok(pose.viewForward.equals(forward));
-  const free = solver.solve({position, normal, forward, aspect: 1.5, preferredYaw: 1.13});
-  assert.equal(free.yaw, 0, 'the previous avoidance side is not a permanent new orbit');
+  let previousYaw = 1.13;
+  for (let frame = 0; frame < 180; frame++) {
+    const free = solver.solve({position, normal, forward, aspect:1.5, preferredYaw:previousYaw, delta:1 / 60});
+    assert.ok(free.yaw >= 0 && free.yaw <= previousYaw, 'return smoothly on the same side');
+    assert.ok(previousYaw - free.yaw < .03, 'leaving a wall must not cut directly to the rear camera');
+    previousYaw = free.yaw;
+  }
+  assert.equal(previousYaw, 0, 'the previous avoidance side is not a permanent new orbit');
+});
+
+test('walking past a wall retains the safe side instead of jumping across sixty degrees', () => {
+  const scene = new Scene();
+  const wall = new Mesh(new BoxGeometry(.8, 2, .4), new MeshToonMaterial());
+  wall.position.set(0, 19, -1.05);
+  scene.add(wall);
+  const solver = createFollowSolver(createCameraObstacles(scene, {radius:CAMERA_CLEARANCE, minDistance:CAMERA_MIN_DISTANCE}));
+  const position = new Vector3(-1.5, 18, 0), normal = new Vector3(0, 1, 0), forward = new Vector3(0, 0, 1);
+  let previousYaw = 0;
+  for (let frame = 0; frame <= 300; frame++) {
+    position.x = -1.5 + frame * .01;
+    const pose = solver.solve({position, normal, forward, aspect:16 / 9, preferredYaw:previousYaw, delta:1 / 60});
+    assert.ok(pose.clear && solver.isBodyVisible(pose.eye, position, normal));
+    const turn = Math.abs(Math.atan2(Math.sin(pose.yaw - previousYaw), Math.cos(pose.yaw - previousYaw)));
+    assert.ok(turn < .11, `a one-centimetre move changed the orbit by ${turn} radians`);
+    if (previousYaw > .1) assert.ok(pose.yaw >= 0, 'a shorter angle on the other side must not override a safe continuous route');
+    previousYaw = pose.yaw;
+  }
+  for (let frame = 0; frame < 180; frame++) {
+    previousYaw = solver.solve({position, normal, forward, aspect:16 / 9, preferredYaw:previousYaw, delta:1 / 60}).yaw;
+  }
+  assert.equal(previousYaw, 0, 'once clear of the wall the orbit returns behind the courier');
 });
 
 test('low follow remains continuous across both poles without introducing roll', () => {

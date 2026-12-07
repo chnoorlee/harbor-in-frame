@@ -90,41 +90,6 @@ function patch(points, depth = .016) {
   return geometry;
 }
 
-// Curve the whole closed surface, not only the boundary of large cap triangles.
-// Shared edge midpoints keep the front, back and rim watertight during bending.
-function subdivideClosedSurface(source, levels = 2) {
-  const vertices=[], lookup=new Map(), positions=source.attributes.position;
-  let indices=[];
-  for(let i=0;i<(source.index?.count??positions.count);i++) {
-    const vertex=source.index?source.index.getX(i):i;
-    const point=[positions.getX(vertex),positions.getY(vertex),positions.getZ(vertex)];
-    const key=point.map(value=>Math.round(value*1e7)).join(',');
-    if(!lookup.has(key)) { lookup.set(key,vertices.length/3); vertices.push(...point); }
-    indices.push(lookup.get(key));
-  }
-  for(let level=0;level<levels;level++) {
-    const edges=new Map(), refined=[];
-    const midpoint=(a,b)=>{
-      const key=a<b?a+':'+b:b+':'+a;
-      if(!edges.has(key)) {
-        edges.set(key,vertices.length/3);
-        for(let axis=0;axis<3;axis++) vertices.push((vertices[a*3+axis]+vertices[b*3+axis])/2);
-      }
-      return edges.get(key);
-    };
-    for(let i=0;i<indices.length;i+=3) {
-      const [a,b,c]=indices.slice(i,i+3),ab=midpoint(a,b),bc=midpoint(b,c),ca=midpoint(c,a);
-      refined.push(a,ab,ca,ab,b,bc,ca,bc,c,ab,bc,ca);
-    }
-    indices=refined;
-  }
-  const geometry=new THREE.BufferGeometry();
-  geometry.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
-  geometry.setIndex(indices);
-  source.dispose();
-  return geometry;
-}
-
 function strokes(points) {
   return new THREE.BufferGeometry().setFromPoints(points.map(point => new THREE.Vector3(...point)));
 }
@@ -187,89 +152,148 @@ export function makeCast() {
   const jacket = coatShell([
     [.884,.244,.160,.140,.034],[.918,.257,.162,.147,.024],
     [1.02,.238,.152,.140,.012],[1.15,.227,.148,.139,.011],
-    [1.29,.230,.152,.141,.018],[1.395,.248,.143,.136,.033],
-    [1.455,.235,.126,.120,.052],[1.505,.147,.094,.091,.064],
+    [1.29,.230,.152,.141,.018],[1.395,.245,.143,.136,.033],
+    [1.43,.235,.134,.128,.044],[1.47,.205,.116,.111,.056],
+    [1.505,.147,.094,.091,.064],
     [1.523,.078,.072,.070,.048],
   ]);
   const undershirt=loft([[.928,.205,.139,.126],[1.15,.202,.136,.126],[1.34,.208,.132,.124],[1.47,.146,.092,.088],[1.516,.067,.066,.062]],16,.85);
   const hips = loft([[.785,.168,.119],[.89,.213,.142],[.955,.215,.142]],12);
   const neck = loft([[1.49,.064,.06],[1.60,.059,.059],[1.65,.065,.061]],12);
-  const face = loft([
-    [-.188,.032,.057,.049],[-.168,.073,.095,.075],
-    [-.12,.125,.128,.105],[-.055,.159,.145,.137],
-    [.03,.172,.146,.156],[.112,.169,.142,.155],
-    [.167,.133,.118,.132],[.20,.069,.072,.079],[.207,.016,.02,.023],
-  ],12);
-  // Three front vertices share one quiet cel plane; cheeks turn cleanly away
-  // at the temples. This keeps the eyes on the skin, with a real profile nose.
-  const faceVertices=face.attributes.position;
-  for(let row=0;row<9;row++) {
-    const front=faceVertices.getZ(row*12);
-    for(const vertex of [0,1,11]) faceVertices.setZ(row*12+vertex,front);
+  // A compact cheek and jaw surround a modelled nose and lip profile. The
+  // close front samples give the nose actual volume instead of a pasted wedge.
+  const faceSections = [
+    [-.176,.039,.066,.052,0],[-.153,.078,.103,.078,0],
+    [-.115,.117,.124,.108,0],[-.091,.133,.132,.122,.004],
+    [-.068,.146,.136,.134,0],[-.049,.154,.14,.141,.015],
+    [-.031,.161,.143,.149,.026],[-.012,.166,.145,.153,.014],
+    [.019,.168,.146,.157,.003],[.072,.166,.142,.158,0],
+    [.126,.155,.134,.151,0],[.177,.119,.108,.123,0],
+    [.207,.049,.048,.053,0],
+  ];
+  const frontAngles=[0,.12,.28,.49,.74,1.03,1.30,Math.PI/2];
+  const halfAngles=[...frontAngles,1.94,2.33,2.73,Math.PI];
+  const faceAngles=[...halfAngles,...halfAngles.slice(1,-1).reverse().map(angle=>Math.PI*2-angle)];
+  const faceContour=faceAngles.length;
+  function frontProfile(x,section) {
+    const [,width,front,,nose]=section, u=Math.min(1,Math.abs(x)/width);
+    const cheek=u<=.55?1-.045*(u/.55)**2:.955*Math.sqrt(Math.max(0,1-((u-.55)/.45)**2));
+    return front*cheek+nose*Math.exp(-((x/.0205)**2));
   }
+  const facePositions=[],faceIndices=[];
+  for(const section of faceSections) for(const angle of faceAngles) {
+    const x=Math.sin(angle)*section[1], z=Math.cos(angle);
+    facePositions.push(x,section[0],z>=0?frontProfile(x,section):z*section[3]);
+  }
+  for(let row=0;row<faceSections.length-1;row++) for(let i=0;i<faceContour;i++) {
+    const a=row*faceContour+i,b=row*faceContour+(i+1)%faceContour;
+    faceIndices.push(a,b,b+faceContour,a,b+faceContour,a+faceContour);
+  }
+  for(let i=1;i<faceContour-1;i++) {
+    faceIndices.push(0,i+1,i);
+    const top=(faceSections.length-1)*faceContour;
+    faceIndices.push(top,top+i,top+i+1);
+  }
+  const face=new THREE.BufferGeometry();
+  face.setAttribute('position',new THREE.Float32BufferAttribute(facePositions,3));
+  face.setIndex(faceIndices);
   face.computeVertexNormals();
-  // The drawn facial plane shares one normal. Averaging it into the curved
-  // skull makes the cel threshold cut a jagged mask across the eyes and nose.
-  // Cheeks, ears and the projecting nose retain their own volume and lighting.
+  // Paint the complete front of the face as one plane. Changing the normals
+  // only along the nose produces a striped cel mask under a side light; the
+  // sculpted nose still reads in profile and its tiny underside is drawn below.
   const faceNormals=face.attributes.normal;
-  for(let row=1;row<8;row++) for(const vertex of [0,1,11]) {
-    faceNormals.setXYZ(row*12+vertex,0,0,1);
+  for(let row=0;row<faceSections.length;row++) for(let i=0;i<faceContour;i++) {
+    if(Math.cos(faceAngles[i])>.45) faceNormals.setXYZ(row*faceContour+i,0,0,1);
   }
-  const hairCap = loft([
-    [-.145,.118,.016,.125,-.006,-.024],[-.074,.166,.035,.151,-.004,-.015],
-    [.057,.19,.124,.169,.004],[.142,.182,.154,.159,-.006],
-    [.204,.127,.12,.124,-.014],[.239,.025,.029,.032,-.019],
-  ], 16);
-  const hairVertices=hairCap.attributes.position;
-  const napeEdge=[-.10,-.101,-.11,-.12,-.122,-.126,-.137,-.156,-.136,-.166,-.146,-.132,-.116,-.108,-.101,-.099];
-  for(let i=0;i<16;i++) hairVertices.setY(i,napeEdge[i]);
+  function sectionSurface(x,section) {
+    const absolute=Math.abs(x),width=section[1];
+    for(let i=1;i<frontAngles.length;i++) {
+      const low=Math.sin(frontAngles[i-1])*width, high=Math.sin(frontAngles[i])*width;
+      if(absolute<=high) return THREE.MathUtils.lerp(frontProfile(low,section),frontProfile(high,section),(absolute-low)/(high-low));
+    }
+    return 0;
+  }
+  function faceSurface(x,y) {
+    let row=0;
+    while(row<faceSections.length-2&&faceSections[row+1][0]<y) row++;
+    const a=faceSections[row],b=faceSections[row+1];
+    return THREE.MathUtils.lerp(sectionSurface(x,a),sectionSurface(x,b),THREE.MathUtils.clamp((y-a[0])/(b[0]-a[0]),0,1));
+  }
+  // The fringe, temples and nape are one sculpted volume. Varying its lower
+  // boundary makes broad locks emerge from the crown, with no extruded cards.
+  const hairline=[
+    [-Math.PI,-.13],[-2.74,-.151],[-2.4,-.117],[-2.12,-.149],[-1.82,-.10],
+    [-1.57,-.059],[-1.35,-.038],[-1.16,.064],[-.94,.026],[-.73,.093],
+    [-.42,.045],[-.22,.096],[.1,.055],[.31,.106],[.52,.077],
+    [.73,.109],[.99,.042],[1.17,.075],[1.4,-.039],[1.57,-.067],
+    [1.86,-.105],[2.14,-.138],[2.47,-.12],[2.76,-.155],[Math.PI,-.13],
+  ];
+  const hairCount=96,hairRows=[.075,.20,.36,.52,.68,.82,.93,1];
+  const hairPositions=[],hairIndices=[];
+  function edgeAt(angle) {
+    for(let i=1;i<hairline.length;i++) if(angle<=hairline[i][0]) {
+      const [a,low]=hairline[i-1],[b,high]=hairline[i];
+      const t=(angle-a)/(b-a),curve=t*.35+(t*t*(3-2*t))*.65;
+      return THREE.MathUtils.lerp(low,high,curve);
+    }
+    return hairline.at(-1)[1];
+  }
+  function scalpAt(y) {
+    if(y>faceSections.at(-1)[0]) {
+      const t=THREE.MathUtils.clamp((y-faceSections.at(-1)[0])/.034,0,1);
+      return [y,...faceSections.at(-1).slice(1).map(value=>value*(1-t))];
+    }
+    let row=0;
+    while(row<faceSections.length-2&&faceSections[row+1][0]<y) row++;
+    const a=faceSections[row],b=faceSections[row+1],t=THREE.MathUtils.clamp((y-a[0])/(b[0]-a[0]),0,1);
+    return a.map((value,index)=>THREE.MathUtils.lerp(value,b[index],t));
+  }
+  for(const t of hairRows) for(let i=0;i<hairCount;i++) {
+    const angle=i/hairCount*Math.PI*2, signed=angle>Math.PI?angle-Math.PI*2:angle;
+    const front=Math.cos(angle),hem=edgeAt(signed);
+    const radial=Math.sin(t*Math.PI/2), flow=Math.sin(Math.PI*t);
+    const width=.188+.007*Math.cos(angle*3+.45)*flow;
+    const backTaper=front<0?THREE.MathUtils.smoothstep(t,.78,1)*.025:0;
+    const zRadius=front>=0?.171:.176-backTaper;
+    const y=THREE.MathUtils.lerp(.239,hem,t*t*.35+t*.65)+Math.sin(angle)*.006*flow;
+    let x=Math.sin(angle)*width*radial-.012*(1-t);
+    let z=front*zRadius*radial-.009*(1-t);
+    // Front and back hairlines end at different heights. Compare the scalp at
+    // each vertex's actual height, so the rear crown cannot dip into the skull.
+    const scalp=scalpAt(y),sin=Math.sin(angle);
+    const scalpX=sin*scalp[1],scalpZ=front>=0?frontProfile(scalpX,scalp):front*scalp[3];
+    const thickness=.018;
+    if(Math.abs(sin)>1e-5) x=Math.sign(sin)*Math.max(Math.abs(x),Math.abs(scalpX)+Math.abs(sin)*thickness);
+    z=Math.sign(front)*Math.max(Math.abs(z),Math.abs(scalpZ)+Math.abs(front)*thickness);
+    hairPositions.push(x,y,z);
+  }
+  for(let row=0;row<hairRows.length-1;row++) for(let i=0;i<hairCount;i++) {
+    const a=row*hairCount+i,b=row*hairCount+(i+1)%hairCount;
+    hairIndices.push(a,b+hairCount,b,a,a+hairCount,b+hairCount);
+  }
+  const crown=hairPositions.length/3;
+  hairPositions.push(-.012,.235,-.009);
+  for(let i=0;i<hairCount;i++) hairIndices.push(crown,i,(i+1)%hairCount);
+  const inner=hairPositions.length/3,outer=(hairRows.length-1)*hairCount;
+  for(let i=0;i<hairCount;i++) {
+    const index=(outer+i)*3;
+    hairPositions.push(hairPositions[index]*.84,hairPositions[index+1]+.015,hairPositions[index+2]*.82);
+    const next=(i+1)%hairCount;
+    hairIndices.push(outer+i,inner+i,inner+next,outer+i,inner+next,outer+next);
+  }
+  const underside=hairPositions.length/3;
+  hairPositions.push(0,.04,-.025);
+  for(let i=0;i<hairCount;i++) hairIndices.push(underside,inner+(i+1)%hairCount,inner+i);
+  const hairCap=new THREE.BufferGeometry();
+  hairCap.setAttribute('position',new THREE.Float32BufferAttribute(hairPositions,3));
+  hairCap.setIndex(hairIndices);
   hairCap.computeVertexNormals();
-  // One watertight swept fringe gives five broad, asymmetric points. There are
-  // no individual clump outlines or coplanar cards intersecting at the hairline.
-  const fringeShape=new THREE.Shape();
-  fringeShape.moveTo(-.175,.077);
-  fringeShape.quadraticCurveTo(-.173,.145,-.136,.177);
-  fringeShape.quadraticCurveTo(-.06,.221,.037,.207);
-  fringeShape.quadraticCurveTo(.141,.191,.177,.101);
-  fringeShape.quadraticCurveTo(.188,.029,.165,-.025);
-  fringeShape.quadraticCurveTo(.153,-.036,.151,-.008);
-  fringeShape.quadraticCurveTo(.149,.043,.148,.091);
-  fringeShape.quadraticCurveTo(.139,.05,.119,.029);
-  fringeShape.quadraticCurveTo(.111,.023,.112,.038);
-  fringeShape.quadraticCurveTo(.113,.066,.103,.097);
-  fringeShape.quadraticCurveTo(.087,.077,.074,.069);
-  fringeShape.quadraticCurveTo(.065,.063,.063,.075);
-  fringeShape.quadraticCurveTo(.06,.09,.05,.105);
-  fringeShape.quadraticCurveTo(.043,.061,.022,.041);
-  fringeShape.quadraticCurveTo(.015,.034,.013,.048);
-  fringeShape.quadraticCurveTo(.008,.08,-.008,.104);
-  fringeShape.quadraticCurveTo(-.028,.078,-.05,.065);
-  fringeShape.quadraticCurveTo(-.058,.059,-.057,.072);
-  fringeShape.quadraticCurveTo(-.058,.088,-.075,.106);
-  fringeShape.quadraticCurveTo(-.099,.052,-.124,.028);
-  fringeShape.quadraticCurveTo(-.134,.021,-.133,.039);
-  fringeShape.quadraticCurveTo(-.148,.022,-.162,-.013);
-  fringeShape.quadraticCurveTo(-.17,-.026,-.176,-.006);
-  fringeShape.quadraticCurveTo(-.183,.035,-.175,.077);
-  fringeShape.closePath();
-  const fringeSource=new THREE.ExtrudeGeometry(fringeShape,{depth:.044,bevelEnabled:false,steps:1,curveSegments:4});
-  fringeSource.translate(0,0,-.022);
-  const fringe=subdivideClosedSurface(fringeSource);
-  const fringeVertices=fringe.attributes.position;
-  for(let i=0;i<fringeVertices.count;i++) {
-    const x=fringeVertices.getX(i),y=fringeVertices.getY(i);
-    const thickness=.34+.66*THREE.MathUtils.smoothstep(y,.025,.11);
-    const temple=THREE.MathUtils.smoothstep(Math.abs(x),.13,.18)*.022;
-    // Keep the painted front contour while thinning the underside at each tip.
-    fringeVertices.setZ(i,fringeVertices.getZ(i)*thickness+.022*(1-thickness)
-      +.158-x*x*1.8-Math.max(0,y-.13)*.42-temple);
-  }
-  fringe.computeVertexNormals();
-  const eyeWhite=patch([[-.028,0],[-.015,.008],[.006,.01],[.024,.004],[.028,-.002],[.009,-.008],[-.012,-.007]],.0015);
-  const pupil=patch([[-.014,.005],[-.007,.009],[.009,.008],[.015,.002],[.011,-.007],[-.005,-.008],[-.013,-.004]],.0015);
-  const upperLid=patch([[-.03,-.001],[-.016,.012],[.006,.014],[.025,.006],[.03,-.003],[.023,.001],[.005,.008],[-.014,.006]],.002);
-  const eyebrow=patch([[-.025,-.002],[-.009,.008],[.019,.005],[.025,-.002],[.008,-.001],[-.009,.003]],.002);
-  const nose = loft([[-.029,.009,.009,.008,0,.004],[-.016,.019,.031,.012,0,.009],[.008,.013,.018,.009],[.048,.007,.005,.008]],8);
+  const eyeWhite=patch([[-.038,-.002],[-.023,.012],[.008,.015],[.031,.006],[.038,-.003],[.017,-.012],[-.015,-.011]],.0012);
+  const pupil=patch([[-.023,.008],[-.012,.014],[.015,.012],[.024,.004],[.019,-.011],[-.008,-.013],[-.023,-.006]],.0012);
+  const upperLid=patch([[-.041,-.002],[-.025,.015],[.007,.019],[.032,.01],[.041,-.004],[.03,.003],[.006,.011],[-.022,.008]],.0014);
+  const eyebrow=patch([[-.038,-.001],[-.021,.011],[.012,.012],[.04,.003],[.027,-.003],[-.005,.004],[-.023,.004]],.0014);
+  const mouth=patch([[-.026,.001],[-.004,-.001],[.021,.002],[.015,-.002],[-.004,-.004],[-.023,-.002]],.001);
+  const noseMark=patch([[-.013,0],[-.004,-.003],[.009,-.001],[.013,.003],[.005,.001],[-.004,0]],.0006);
   const ear = loft([[-.049,.009,.014],[-.033,.024,.023],[.005,.03,.026],[.04,.021,.021],[.048,.008,.008]],10);
   const upperArm = loft([[.043,.028,.035],[.013,.073,.077],[-.048,.093,.092],[-.135,.098,.094, .091,0,.009],[-.223,.091,.086,.084,0,.014],[-.263,.087,.082,.08,0,.012]],12);
   const lowerArm = loft([[.025,.069,.067],[-.04,.073,.066],[-.12,.061,.058],[-.231,.048,.046]], 12);
@@ -351,14 +375,7 @@ export function makeCast() {
     const fitted=geometry.clone(), points=fitted.attributes.position;
     for(let i=0;i<points.count;i++) {
       const x=centerX+points.getX(i)*mirror,y=centerY+points.getY(i);
-      let row=0;
-      while(row<7&&faceVertices.getY((row+1)*12)<y) row++;
-      const a=row*12,b=(row+1)*12;
-      const t=THREE.MathUtils.clamp((y-faceVertices.getY(a))/(faceVertices.getY(b)-faceVertices.getY(a)),0,1);
-      const width=THREE.MathUtils.lerp(faceVertices.getX(a+3),faceVertices.getX(b+3),t);
-      const front=THREE.MathUtils.lerp(faceVertices.getZ(a),faceVertices.getZ(b),t);
-      const cheek=THREE.MathUtils.clamp((Math.abs(x)-width*.5)/(width*(Math.sqrt(3)/2-.5)),0,1);
-      points.setXYZ(i,x,y,front*(1-cheek*.5)+gap+points.getZ(i));
+      points.setXYZ(i,x,y,faceSurface(x,y)+gap+points.getZ(i));
     }
     fitted.computeVertexNormals();
     return piece(parent,fitted,color);
@@ -372,11 +389,12 @@ export function makeCast() {
     const shoeMaterial = createToonMaterial({ color: 0x42565a });
     const skinMaterial = createToonMaterial({ surface:'skin', color: new THREE.Color(skin).lerp(new THREE.Color(0xd6b9b4), postie ? .78 : .48) });
     const earMaterial = createToonMaterial({surface:'skin', color:skinMaterial.color.clone().lerp(new THREE.Color(0xb58c89),.20)});
+    const noseMaterial = createToonMaterial({surface:'skin', color:skinMaterial.color.clone().multiplyScalar(.66)});
     const root = new THREE.Group(), body = new THREE.Group(), head = new THREE.Group();
     root.name = postie ? 'little-postie' : 'neighbour-' + variant;
     body.name = 'body-pivot'; head.name = 'head';
     root.scale.setScalar(scale);
-    root.add(body); body.add(head); head.position.y = 1.725;
+    root.add(body); body.add(head); head.position.y = 1.715;
     head.scale.setScalar(.89);
     const contact = piece(root, shadow, contactMaterial, [0,.015,0], [.28,.20,1]);
     contact.rotation.x = -Math.PI / 2;
@@ -389,30 +407,27 @@ export function makeCast() {
       piece(body,overshirtLapel,cream,[0,0,0],[side,1,1],true);
     }
     piece(head, face, skinMaterial, [0,0,0], [1,1,1], true).name = 'face';
-    piece(head, nose, skinMaterial, [0,-.024,.146], [.78,.9,.95]);
     for (const side of [-1,1]) {
-      const e = piece(head, ear, skinMaterial, [side*.168,-.038,.012], [.76,.82,.85], true);
+      const e = piece(head, ear, skinMaterial, [side*.164,-.03,.006], [.72,.79,.82], true);
       e.rotation.y = side*.17;
-      const innerEar=piece(head,ear,earMaterial,[side*.181,-.035,.024],[.33,.46,.29]);
+      const innerEar=piece(head,ear,earMaterial,[side*.176,-.027,.018],[.31,.44,.27]);
       innerEar.rotation.y=side*.36;
-      faceMark(head,eyeWhite,0xe7ddd6,side*.064,.008,.001);
-      faceMark(head,pupil,ink,side*.065,.008,.0027);
-      faceMark(head,upperLid,ink,side*.064,.008,.0047);
-      faceMark(head,eyebrow,hairMaterial,side*.064,.043,.0012,side);
+      faceMark(head,eyeWhite,0xe7ddd6,side*.067,.02,.0016,side);
+      faceMark(head,pupil,ink,side*.067,.02,.0032,side);
+      faceMark(head,upperLid,ink,side*.067,.02,.0048,side);
+      faceMark(head,eyebrow,hairMaterial,side*.067,.065,.0021,side);
     }
-    line(head, strokes([
-      [-.019,-.107,.133],[.015,-.109,.133],
-    ]));
-    piece(head, hairCap, hairMaterial, [0,0,0], [1,1,1], true);
-    piece(head,fringe,hairMaterial).name='hair-fringe';
+    faceMark(head,mouth,ink,0,-.096,.0015);
+    faceMark(head,noseMark,noseMaterial,0,-.052,.0014);
+    piece(head, hairCap, hairMaterial, [0,0,0], [1,1,1], true).name='sculpted-hair';
 
     const hatGroup = new THREE.Group(), tiedHair = new THREE.Group();
     head.add(hatGroup,tiedHair);
     piece(tiedHair,sphere,hairMaterial,[0,-.071,-.208],[.095,.105,.083],true);
     tiedHair.visible = variant === 'blue';
     if (variant === 'blue') {
-      for (const side of [-1,1]) piece(head,spectacles,0x785d43,[side*.075,.011,.162],[.87,.84,1]).rotation.y=side*.3;
-      smallBox(head,0x785d43,[.044,.005,.006],[0,.015,.17]);
+      for (const side of [-1,1]) piece(head,spectacles,0x785d43,[side*.071,.024,.159],[.94,.86,1]).rotation.y=side*.3;
+      smallBox(head,0x785d43,[.044,.005,.006],[0,.028,.165]);
       piece(head,sphere,hat,[.179,.097,.138],[.026,.026,.012]);
     } else if (variant === 'market') {
       smallBox(hatGroup,hat,[.345,.027,.016],[0,.13,.155]);
@@ -604,8 +619,10 @@ export function makeCast() {
     function pose(step, idle, gesture = 0, motion = null) {
       const swing = THREE.MathUtils.clamp(step,-1,1);
       const gait = sampleCharacterGait(motion?.phase ?? Math.acos(THREE.MathUtils.clamp(-swing/.59,-1,1)),
-        motion?.strength ?? Math.min(1,Math.abs(swing)/.59));
+        motion?.strength ?? Math.min(1,Math.abs(swing)/.59), motion?.run ?? 0);
       body.rotation.set(gait.body.x,gait.body.y,gait.body.z);
+      body.position.x=gait.shift.x;
+      body.position.z=gait.shift.z;
       head.rotation.set(gait.head.x+idle*.22,gait.head.y-idle*.28,gait.head.z+idle*.18);
       for(let i=0;i<2;i++) {
         const limb=gait.legs[i];
