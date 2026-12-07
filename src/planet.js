@@ -4,6 +4,7 @@ import { FERRY_DOCKS, HARBOUR_SITES } from './harbour-sites.js';
 import { PLANET_STORY, OPTIONAL_DISCOVERIES } from './planet-story.js';
 import { createPlanetRuntime } from './planet-runtime.js';
 import { createAmbientAudio } from './ambient-audio.js';
+import { INTERACTION_DISTANCE } from './character-metrics.js';
 
 const el = (id) => document.getElementById(id);
 const stage = el('stage');
@@ -15,7 +16,7 @@ const places = [...stops, ...OPTIONAL_DISCOVERIES, ...HARBOUR_SITES];
 const optionalIds = new Set(OPTIONAL_DISCOVERIES.map(({ id }) => id));
 const sites = new Map(HARBOUR_SITES.map((site) => [site.id, site]));
 const docks = new Map(FERRY_DOCKS.map((dock) => [dock.id, dock]));
-const interactionDistance = 2.35;
+const interactionDistance = INTERACTION_DISTANCE;
 const mapVersion = 2;
 const saveKey = 'little-hong-kong:letters:v1';
 const legacySaveKey = 'little-hong-kong:last-ferry:v1';
@@ -468,7 +469,7 @@ function interact(clickedId) {
   if (typeof clickedId === 'string') {
     const clickedPlace = places.find(({ id }) => id === clickedId);
     const distance = lastFrame?.waypoints.find(({ id }) => id === clickedId)?.distance;
-    if (clickedPlace && distance < 2.85) nearest = clickedPlace;
+    if (clickedPlace && distance < INTERACTION_DISTANCE) nearest = clickedPlace;
   }
   if (!active || panel.open || !nearest || ferryRide) return;
   if (docks.has(nearest.id)) return boardFerry(nearest);

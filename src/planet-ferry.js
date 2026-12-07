@@ -1,8 +1,8 @@
 import { MathUtils, Vector3 } from 'three';
 import { RADIUS, normalAt } from './planet-map.js';
+import { WALK_SPEED } from './character-metrics.js';
 
 const { clamp, lerp, smoothstep } = MathUtils;
-const GANGWAY_SECONDS = 0.88;
 const CROSSING_SECONDS = 4.4;
 const SHIP_LIFT = 0.08;
 const DECK_HEIGHT = 0.84;
@@ -27,10 +27,7 @@ export function createFerryVoyage(from, to, origin, surfaceRadius, safeLandings 
   const toLand = safeLandings.toLand?.clone() ?? normalAt(to.lon, to.lat);
   const waterLeg = makeLeg(normalAt(from.berthLon, from.berthLat), normalAt(to.berthLon, to.berthLat));
   const approachLeg = makeLeg(departure, fromLand);
-  const approachSeconds = approachLeg.angle * RADIUS / 4.4;
-  const crossingStart = approachSeconds + GANGWAY_SECONDS;
-  const leavingStart = crossingStart + CROSSING_SECONDS;
-  const duration = leavingStart + GANGWAY_SECONDS;
+  const approachSeconds = approachLeg.angle * RADIUS / WALK_SPEED;
   const boat = { direction: new Vector3(), heading: new Vector3(), lift: SHIP_LIFT };
   const rider = { normal: new Vector3(), heading: new Vector3(), lift: 0, speed: 0 };
   let elapsed = 0;
@@ -66,14 +63,19 @@ export function createFerryVoyage(from, to, origin, surfaceRadius, safeLandings 
   const boardPath = makeGangway(fromLand, true);
   sampleLeg(waterLeg, 1, boat.direction, boat.heading);
   const exitPath = makeGangway(toLand, false);
+  const boardingSeconds = Math.max(.88, boardPath.length * RADIUS / WALK_SPEED);
+  const leavingSeconds = Math.max(.88, exitPath.length * RADIUS / WALK_SPEED);
+  const crossingStart = approachSeconds + boardingSeconds;
+  const leavingStart = crossingStart + CROSSING_SECONDS;
+  const duration = leavingStart + leavingSeconds;
 
-  function walkGangway(path, amount) {
+  function walkGangway(path, amount, seconds) {
     const distance = path.length * amount;
     const { leg, start, floorFrom, floorTo } = path.segments.find(({ end }) => distance <= end) ?? path.segments.at(-1);
     const progress = clamp((distance - start) / leg.angle, 0, 1);
     sampleLeg(leg, progress, rider.normal, rider.heading);
     rider.lift = lerp(floorFrom, floorTo, progress) - surfaceRadius(rider.normal);
-    rider.speed = path.length * RADIUS / GANGWAY_SECONDS;
+    rider.speed = path.length * RADIUS / seconds;
   }
 
   function advance(delta, motionOff) {
@@ -86,9 +88,9 @@ export function createFerryVoyage(from, to, origin, surfaceRadius, safeLandings 
     if (elapsed < approachSeconds) {
       sampleLeg(approachLeg, elapsed / approachSeconds, rider.normal, rider.heading);
       rider.lift = 0;
-      rider.speed = 4.4;
+      rider.speed = WALK_SPEED;
     } else if (elapsed < crossingStart) {
-      walkGangway(boardPath, (elapsed - approachSeconds) / GANGWAY_SECONDS);
+      walkGangway(boardPath, (elapsed - approachSeconds) / boardingSeconds, boardingSeconds);
     } else if (elapsed < leavingStart) {
       const radius = hullPoint(rider.normal, DECK_HEIGHT, DECK_FORWARD).length();
       rider.normal.divideScalar(radius);
@@ -96,7 +98,7 @@ export function createFerryVoyage(from, to, origin, surfaceRadius, safeLandings 
       rider.lift = radius - surfaceRadius(rider.normal);
       rider.speed = 0;
     } else {
-      walkGangway(exitPath, (elapsed - leavingStart) / GANGWAY_SECONDS);
+      walkGangway(exitPath, (elapsed - leavingStart) / leavingSeconds, leavingSeconds);
     }
 
     return elapsed / duration;

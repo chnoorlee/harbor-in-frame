@@ -1,9 +1,10 @@
 import { MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
+import { CHARACTER_UNIT, BODY_HEIGHT, BODY_HALF_WIDTH, CAMERA_NEAR } from './character-metrics.js';
 
 const ELEVATIONS = [.13, .32, .58, .88, 1.12, 1.42];
 const YAW_OFFSETS = [0, .35, -.35, .7, -.7, 1.05, -1.05, 1.4, -1.4, 1.8, -1.8, 2.2, -2.2, 2.7, -2.7, Math.PI];
-const BODY_HEIGHTS = [.3, 1.1, 2.05];
-const BODY_ENDS = [0, 2.15];
+const BODY_HEIGHTS = [.3, 1.1, 2.05].map(height => height * CHARACTER_UNIT);
+const BODY_ENDS = [0, BODY_HEIGHT];
 
 /** Frame both people above the paper dialogue; walls must not crop their bodies. */
 export function createConversationCamera(obstacles) {
@@ -39,10 +40,10 @@ export function createConversationCamera(obstacles) {
         otherUp.copy(other).normalize();
         up.add(otherUp).normalize();
         across.subVectors(other, hero).addScaledVector(up, -across.dot(up));
-        focus.copy(hero).lerp(other, .56).addScaledVector(up, 1.05);
+        focus.copy(hero).lerp(other, .56).addScaledVector(up, 1.05 * CHARACTER_UNIT);
       } else {
         across.crossVectors(up, heading);
-        focus.copy(hero).addScaledVector(up, 1.08);
+        focus.copy(hero).addScaledVector(up, 1.08 * CHARACTER_UNIT);
       }
       if (across.lengthSq() < 1e-10) across.crossVectors(up, heading);
       if (across.lengthSq() < 1e-10) {
@@ -66,9 +67,9 @@ export function createConversationCamera(obstacles) {
           right.crossVectors(up, back).normalize();
           vertical.crossVectors(back, right).normalize();
 
-          // Runtime shifts the picture upwards by .12 NDC. These asymmetric
+          // Runtime shifts the picture upwards by .20 NDC. These asymmetric
           // bounds keep feet above the bottom paper card and leave headroom.
-          let minDistance = .15;
+          let minDistance = CAMERA_NEAR * 1.25;
           for (let actorIndex = 0; actorIndex < actorCount; actorIndex++) {
             const actor = actorIndex ? other : hero;
             const actorUp = actorIndex ? otherUp : heroUp;
@@ -78,13 +79,13 @@ export function createConversationCamera(obstacles) {
               const x = relative.dot(right);
               const y = relative.dot(vertical);
               minDistance = Math.max(minDistance,
-                depth + (Math.abs(x) + .4) / (.88 * tangent * safeAspect),
-                depth + Math.abs(y) / ((y < 0 ? .66 : .80) * tangent),
-                depth + .15);
+                depth + (Math.abs(x) + BODY_HALF_WIDTH) / (.88 * tangent * safeAspect),
+                depth + Math.abs(y) / ((y < 0 ? .60 : .73) * tangent),
+                depth + CAMERA_NEAR * 1.25);
             }
           }
-          minDistance += .035;
-          const desiredDistance = Math.max(other ? 4.3 : 3.8, minDistance);
+          minDistance += .035 * CHARACTER_UNIT;
+          const desiredDistance = Math.max((other ? 4.3 : 3.8) * CHARACTER_UNIT, minDistance);
           const available = obstacles.constrainDistance(focus, back, desiredDistance);
           // Collision can shorten a boom only while the complete people fit.
           const distance = available >= minDistance ? Math.min(desiredDistance, available) : desiredDistance;
@@ -100,7 +101,7 @@ export function createConversationCamera(obstacles) {
               const span = ray.length();
               visibility = Math.min(visibility, obstacles.constrainDistance(point, ray, span) / span);
             }
-            relative.copy(actor).addScaledVector(actorUp, 1.3).sub(focus);
+            relative.copy(actor).addScaledVector(actorUp, 1.3 * CHARACTER_UNIT).sub(focus);
             const projectedX = relative.dot(right) / ((distance - relative.dot(back)) * tangent * safeAspect);
             if (actorIndex) otherX = projectedX;
             else heroX = projectedX;

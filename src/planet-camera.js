@@ -1,6 +1,7 @@
 import { MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
+import { CHARACTER_UNIT } from './character-metrics.js';
 
-export const FOLLOW_ELEVATION = 0.22;
+export const FOLLOW_ELEVATION = 0.18;
 export const MIN_ELEVATION = 0.12;
 export const MAX_ELEVATION = 1.42;
 const { clamp, lerp } = MathUtils;
@@ -17,11 +18,11 @@ export function createFollowPose() {
     sample({ position, normal, forward, aspect = 1.4, zoom = 1, elevation = FOLLOW_ELEVATION, ferry = 0 }) {
       const portrait = clamp((1 - aspect) / 0.55, 0, 1);
       const fov = lerp(58, 66, portrait);
-      const distance = lerp(4.2, 5.8, portrait) * lerp(1, 1.32, ferry) / clamp(zoom, 0.72, 1.32);
+      const distance = lerp(4.2, 5.8, portrait) * CHARACTER_UNIT * lerp(1, 1.32, ferry) / clamp(zoom, 0.72, 1.32);
       const angle = clamp(elevation, MIN_ELEVATION, MAX_ELEVATION);
       // Looking slightly ahead leaves room for the street and places the courier below centre.
-      const focusHeight = lerp(1.35, 1.22, clamp((zoom - 1) / 0.32, 0, 1));
-      focus.copy(position).addScaledVector(normal, focusHeight).addScaledVector(forward, 0.35);
+      const focusHeight = lerp(1.35, 1.22, clamp((zoom - 1) / 0.32, 0, 1)) * CHARACTER_UNIT;
+      focus.copy(position).addScaledVector(normal, focusHeight).addScaledVector(forward, 0.35 * CHARACTER_UNIT);
       back.copy(normal).multiplyScalar(Math.sin(angle)).addScaledVector(forward, -Math.cos(angle)).normalize();
       eye.copy(focus).addScaledVector(back, distance);
       matrix.lookAt(eye, focus, normal);

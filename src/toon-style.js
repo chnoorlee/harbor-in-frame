@@ -1,7 +1,10 @@
 import * as THREE from 'three';
+import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
+import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
+import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 
-// One painted-light ramp, with a firmer shadow band and a quiet paper highlight.
-// All hues still come from the original Hong Kong palette.
+// This ramp supplies a lighting signal; the combined direct and ambient light
+// is reduced to two painted tones below. Hues remain the Hong Kong palette.
 const ramp = new THREE.DataTexture(new Uint8Array([76, 157, 250]), 3, 1, THREE.RedFormat);
 ramp.magFilter = THREE.NearestFilter;
 ramp.minFilter = THREE.NearestFilter;
@@ -76,16 +79,25 @@ float marks=max(horizontal,vertical)*step(.945,scratchSeed)*step(.10,paintStreng
 diffuseColor.rgb*=1.-marks*.35;`);
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <lights_fragment_end>',
-      '#include <lights_fragment_end>\nreflectedLight.directDiffuse *= 0.60;\nreflectedLight.indirectDiffuse *= 0.72;'
+      `#include <lights_fragment_end>
+// Quantize the complete illumination, including hemisphere fill and the
+// filtered shadow map. Quantizing each lamp alone leaves a smooth plastic wash.
+vec3 paintedIrradiance = (reflectedLight.directDiffuse * 0.60
+  + reflectedLight.indirectDiffuse * 0.72) / max(material.diffuseColor, vec3(0.0001));
+float paintedLight = dot(paintedIrradiance, vec3(0.2126, 0.7152, 0.0722));
+float paintedAA = clamp(fwidth(paintedLight) * 0.6, 0.002, 0.012);
+float paintedTone = mix(0.56, 0.98, smoothstep(0.65 - paintedAA, 0.65 + paintedAA, paintedLight));
+reflectedLight.directDiffuse = material.diffuseColor * paintedTone;
+reflectedLight.indirectDiffuse = vec3(0.0);`
     );
   };
-  material.customProgramCacheKey = () => 'harbour-daylight-toon-v3';
+  material.customProgramCacheKey = () => 'harbour-painted-cel-v4';
   return material;
 }
 
 // Bake only selected structural edges into one line draw call per batch.
 // Matrices are the same ones used for instancing, so ink follows the globe.
-export function createInkEdges(geometry, matrices, { color = '#263a36', opacity = 0.66, wobble = 0.0055 } = {}) {
+export function createInkEdges(geometry, matrices, { color = '#303634', opacity = 0.84, wobble = 0.0055, width = 1.1 } = {}) {
   const edges = new THREE.EdgesGeometry(geometry, 38);
   const source = edges.getAttribute('position');
   const positions = [];
@@ -140,13 +152,17 @@ export function createInkEdges(geometry, matrices, { color = '#263a36', opacity 
     }
   }
   edges.dispose();
-  const strokes = new THREE.BufferGeometry();
-  strokes.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  strokes.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  const strokes = new LineSegmentsGeometry();
+  strokes.setPositions(positions);
+  strokes.setColors(colors);
   strokes.computeBoundingSphere();
-  const material = new THREE.LineBasicMaterial({ color, vertexColors: true, transparent: true, opacity, depthWrite: false });
-  const lines = new THREE.LineSegments(strokes, material);
+  // Native WebGL lines are one device pixel wide and disappear on high-DPI
+  // screens. Screen-space quads keep the same pen weight in CSS pixels.
+  const material = new LineMaterial({ color, vertexColors: true, linewidth: width, worldUnits: false, transparent: true, opacity, depthWrite: false });
+  const lines = new LineSegments2(strokes, material);
   lines.userData.handDrawnInk = true;
+  // LineSegments2 inherits Mesh; its visual quads are never camera obstacles.
+  lines.userData.cameraObstacle = false;
   return lines;
 }
 

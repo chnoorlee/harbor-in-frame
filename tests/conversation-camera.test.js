@@ -1,3 +1,4 @@
+import { BODY_HEIGHT, STEP_HEIGHT, COLLISION_HEIGHT, NAVIGATION_RADIUS, CAMERA_NEAR, CAMERA_CLEARANCE, CAMERA_MIN_DISTANCE, RESIDENT_OFFSET } from '../src/character-metrics.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PerspectiveCamera, Quaternion, Scene, Vector3 } from 'three';
@@ -10,10 +11,10 @@ import { createStreetNavigation } from '../src/street-navigation.js';
 const openSpace = {constrainDistance: (_focus, _ray, distance) => distance};
 
 function cameraFor(pose, aspect) {
-  const camera = new PerspectiveCamera(pose.fov, aspect, .12, 320);
+  const camera = new PerspectiveCamera(pose.fov, aspect, CAMERA_NEAR, 320);
   camera.position.copy(pose.eye);
   camera.quaternion.copy(pose.rotation);
-  camera.setViewOffset(aspect * 1000, 1000, 0, 60, aspect * 1000, 1000);
+  camera.setViewOffset(aspect * 1000, 1000, 0, 100, aspect * 1000, 1000);
   camera.updateMatrixWorld();
   return camera;
 }
@@ -32,10 +33,10 @@ test('conversation shots frame both neighbours above the paper dialogue in lands
         const pose = solver.sample({hero, other, normal, heading, aspect});
         const camera = cameraFor(pose, aspect);
         for (const [feet, up] of [[hero, normal], [other, neighbourNormal]]) {
-          for (const height of [0, 2.15]) {
+          for (const height of [0, BODY_HEIGHT]) {
             const point = feet.clone().addScaledVector(up, height).project(camera);
             assert.ok(Math.abs(point.x) < .92, `${aspect}: actor leaves the horizontal frame`);
-            assert.ok(point.y > -.58, `${aspect}: feet hidden under the dialogue card: ${point.y}`);
+            assert.ok(point.y > -.42, `${aspect}: feet hidden under the dialogue card: ${point.y}`);
             assert.ok(point.y < .96, `${aspect}: head leaves the frame: ${point.y}`);
             assert.ok(point.z > -1 && point.z < 1);
           }
@@ -79,9 +80,9 @@ test('an enclosed conversation keeps both complete bodies instead of accepting a
     assert.ok(Number.isFinite(pose.minDistance) && pose.distance >= pose.minDistance);
     const camera = cameraFor(pose, aspect);
     for (const [base, up] of [[hero, normal], [other, neighbourNormal]]) {
-      for (const height of [0, 2.15]) {
+      for (const height of [0, BODY_HEIGHT]) {
         const point = base.clone().addScaledVector(up, height).project(camera);
-        assert.ok(Math.abs(point.x) < .92 && point.y > -.58 && point.y < .96);
+        assert.ok(Math.abs(point.x) < .92 && point.y > -.42 && point.y < .96);
       }
     }
   }
@@ -92,24 +93,25 @@ test('the actual market and hillside conversations cannot squeeze the camera ins
   const previousDocument = globalThis.document;
   globalThis.document = {createElement: () => ({getContext: () => ({fillRect() {}, strokeRect() {}, fillText() {}})})};
   const scene = new Scene();
-  try { createPlanetWorld(scene); }
+  let world;
+  try { world = createPlanetWorld(scene); }
   finally {
     if (previousDocument === undefined) delete globalThis.document;
     else globalThis.document = previousDocument;
   }
-  const obstacles = createCameraObstacles(scene);
+  const obstacles = createCameraObstacles(scene, {radius: CAMERA_CLEARANCE, minDistance: CAMERA_MIN_DISTANCE});
   const feet = new Vector3();
   const streets = createStreetNavigation(radial => canWalk(radial)
-    && obstacles.canOccupy(feet.copy(radial).multiplyScalar(surfaceRadius(radial) + .45), radial, {radius: .22}));
+    && obstacles.canOccupy(feet.copy(radial).multiplyScalar(Math.max(surfaceRadius(radial) + STEP_HEIGHT, world.groundRadius(radial))), radial, {radius: NAVIGATION_RADIUS, height: COLLISION_HEIGHT}));
   const solver = createConversationCamera(obstacles);
   for (const stop of stops) {
     const radial = normalAt(stop.lon, stop.lat);
     const normal = streets.nearestWalkable(radial, 3.5);
     const side = new Vector3().crossVectors(new Vector3(0, 1, 0), radial).normalize();
-    const resident = radial.clone().multiplyScalar(Math.cos(.072)).addScaledVector(side, Math.sin(.072));
+    const resident = radial.clone().multiplyScalar(Math.cos(RESIDENT_OFFSET)).addScaledVector(side, Math.sin(RESIDENT_OFFSET));
     resident.copy(streets.nearestWalkable(resident, 3) ?? resident);
-    const hero = normal.clone().multiplyScalar(surfaceRadius(normal));
-    const other = resident.clone().multiplyScalar(surfaceRadius(resident));
+    const hero = normal.clone().multiplyScalar(world.groundRadius(normal));
+    const other = resident.clone().multiplyScalar(world.groundRadius(resident));
     const heading = resident.clone().addScaledVector(normal, -resident.dot(normal)).normalize();
     for (const aspect of [16 / 9, 390 / 844]) {
       const pose = solver.sample({hero, other, normal, heading, aspect});
@@ -117,7 +119,7 @@ test('the actual market and hillside conversations cannot squeeze the camera ins
       assert.ok(pose.distance >= pose.minDistance, `${stop.id}: collision squeezed the boom below its framing limit`);
       const camera = cameraFor(pose, aspect);
       for (const [base, up] of [[hero, normal], [other, resident]]) {
-        for (const lift of [0, 2.15]) {
+        for (const lift of [0, BODY_HEIGHT]) {
           const point = base.clone().addScaledVector(up, lift).project(camera);
           assert.ok(Math.abs(point.x) < .92, `${stop.id}: side of person cropped at aspect ${aspect}`);
           assert.ok(point.y > -.95 && point.y < .95,

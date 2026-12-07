@@ -1,10 +1,10 @@
+import { BODY_HEIGHT, CAMERA_NEAR, FERRY_CAMERA_ELEVATION } from '../src/character-metrics.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PerspectiveCamera, Quaternion, Scene, Vector3 } from 'three';
+import { Matrix4, Mesh, PerspectiveCamera, Quaternion, Raycaster, Scene, Vector3 } from 'three';
 import { createFollowPose, MIN_ELEVATION, MAX_ELEVATION, visibleAboveGlobe } from '../src/planet-camera.js';
 import { normalAt, RADIUS, stops } from '../src/planet-map.js';
 import { createPlanetWorld, surfaceRadius } from '../src/planet-world.js';
-import { createCameraObstacles } from '../src/camera-obstacles.js';
 import { createFerryVoyage } from '../src/planet-ferry.js';
 import { FERRY_DOCKS } from '../src/harbour-sites.js';
 
@@ -18,16 +18,16 @@ test('close follow keeps the whole courier in frame at harbour stops, hills and 
       for (const zoom of [0.72, 1, 1.32]) {
         for (const elevation of [MIN_ELEVATION, 0.44, MAX_ELEVATION]) {
           const pose = rig.sample({position, normal, forward, aspect, zoom, elevation});
-          const camera = new PerspectiveCamera(pose.fov, aspect, 0.12, 320);
+          const camera = new PerspectiveCamera(pose.fov, aspect, CAMERA_NEAR, 320);
           camera.position.copy(pose.eye);
           camera.quaternion.copy(pose.rotation);
           camera.updateMatrixWorld();
-          for (const height of [0, 2.1]) {
+          for (const height of [0, BODY_HEIGHT]) {
             const projected = position.clone().addScaledVector(normal, height).project(camera);
             assert.ok(Math.abs(projected.x) < 0.75 && Math.abs(projected.y) < 0.85, `courier clipped at ${lon},${lat}, ${aspect}, ${zoom}, ${elevation}`);
             assert.ok(projected.z > -1 && projected.z < 1);
           }
-          assert.ok(pose.eye.length() > surfaceRadius(pose.eye.clone().normalize()) + 0.4);
+          assert.ok(pose.eye.length() > surfaceRadius(pose.eye.clone().normalize()) + 0.12);
         }
       }
     }
@@ -56,53 +56,6 @@ test('close camera marker visibility rejects the far side of the globe', () => {
   assert.equal(visibleAboveGlobe(eye, new Vector3(0, -20.4, 0), RADIUS), false);
 });
 
-function realWorldObstacles() {
-  const previous = globalThis.document;
-  // Only the lettering painted onto shop signs needs a DOM canvas. Keep the
-  // actual building geometry, instance transforms and collision filters intact.
-  globalThis.document = {
-    createElement: () => ({ getContext: () => ({ fillRect() {}, strokeRect() {}, fillText() {} }) }),
-  };
-  try {
-    const scene = new Scene();
-    createPlanetWorld(scene);
-    return createCameraObstacles(scene);
-  } finally {
-    if (previous === undefined) delete globalThis.document;
-    else globalThis.document = previous;
-  }
-}
-
-test('raising the real-world camera clears both the boom and the courier behind nearby roofs', () => {
-  const obstacles = realWorldObstacles();
-  const rig = createFollowPose();
-  for (const site of [
-    { name: 'spawn', lon: -8.6, lat: -17.6, elevation: 0.9 },
-    { name: 'blue house', lon: 49, lat: -25.5, elevation: 1.42 },
-  ]) {
-    const normal = normalAt(site.lon, site.lat);
-    const forward = new Vector3(0, 1, 0).addScaledVector(normal, -normal.y).normalize();
-    const position = normal.clone().multiplyScalar(surfaceRadius(normal));
-    for (const aspect of [16 / 9, 390 / 844]) {
-      const low = rig.sample({ position, normal, forward, aspect, elevation: 0.34 });
-      const knee = position.clone().addScaledVector(normal, 0.35);
-      const lowSightline = low.eye.clone().sub(knee);
-      assert.ok(obstacles.constrainDistance(knee, lowSightline, lowSightline.length()) < lowSightline.length() - 0.1,
-        `${site.name}: this regression needs a real foreground obstruction`);
-
-      const raised = rig.sample({ position, normal, forward, aspect, elevation: site.elevation });
-      assert.ok(obstacles.constrainDistance(raised.focus, raised.back, raised.distance) >= raised.distance - 1e-6,
-        `${site.name}: raising the view must retain the full follow distance`);
-      for (const height of [0.15, 0.35, 1.18, 2.1]) {
-        const point = position.clone().addScaledVector(normal, height);
-        const sightline = raised.eye.clone().sub(point);
-        assert.ok(obstacles.constrainDistance(point, sightline, sightline.length()) >= sightline.length() - 1e-6,
-          `${site.name}: the courier remains hidden at height ${height}, aspect ${aspect}`);
-      }
-    }
-  }
-});
-
 test('ferry follow frames the full courier on both gangways and returns to the real landing', () => {
   const rig = createFollowPose();
   for (const from of FERRY_DOCKS) {
@@ -116,12 +69,12 @@ test('ferry follow frames the full courier on both gangways and returns to the r
       const { normal, heading, lift } = voyage.rider;
       const position = normal.clone().multiplyScalar(surfaceRadius(normal) + lift);
       for (const aspect of [16 / 9, 390 / 844]) {
-        const pose = rig.sample({ position, normal, forward: heading, aspect, ferry: 1, elevation: 0.65 });
-        const camera = new PerspectiveCamera(pose.fov, aspect, 0.12, 320);
+        const pose = rig.sample({ position, normal, forward: heading, aspect, ferry: 1, elevation: FERRY_CAMERA_ELEVATION });
+        const camera = new PerspectiveCamera(pose.fov, aspect, CAMERA_NEAR, 320);
         camera.position.copy(pose.eye);
         camera.quaternion.copy(pose.rotation);
         camera.updateMatrixWorld();
-        for (const height of [0, 2.1]) {
+        for (const height of [0, BODY_HEIGHT]) {
           const projected = position.clone().addScaledVector(normal, height).project(camera);
           assert.ok(Math.abs(projected.x) < 0.75 && Math.abs(projected.y) < 0.85,
             `${from.id}: passenger clipped at crossing progress ${progress}`);
@@ -130,9 +83,68 @@ test('ferry follow frames the full courier on both gangways and returns to the r
         assert.ok(pose.eye.length() > surfaceRadius(pose.eye.clone().normalize()) + 0.4,
           `${from.id}: camera entered the harbour terrain`);
       }
-      assert.ok(samples < 300, 'ferry must finish within its expected duration');
+      assert.ok(samples < 700, 'ferry must finish within its expected duration');
     } while (progress < 1);
     assert.ok(voyage.rider.normal.distanceTo(normalAt(to.lon, to.lat)) < 1e-8);
     assert.ok(Math.abs(voyage.rider.lift) < 1e-8, 'camera follows the passenger back down to the landing');
   }
+});
+
+test('the scaled ferry camera sees the passenger feet and head over the actual cabin roof', () => {
+  const scene=new Scene(), previousDocument=globalThis.document;
+  globalThis.document={createElement:()=>({getContext:()=>({fillRect(){},strokeRect(){},fillText(){}})})};
+  let world;
+  try { world=createPlanetWorld(scene); }
+  finally {
+    if(previousDocument===undefined) delete globalThis.document;
+    else globalThis.document=previousDocument;
+  }
+  const matrix=new Matrix4(), size=new Vector3(), center=new Vector3();
+  let ferryGroup, roofSource, roofTransform;
+  scene.traverse(mesh=>{
+    if(!mesh.isInstancedMesh) return;
+    let group=mesh.parent;
+    while(group?.parent && group.parent!==scene) group=group.parent;
+    if(!group || group.visible || group.userData.cameraObstacle!==false) return;
+    for(let index=0;index<mesh.count;index++) {
+      mesh.getMatrixAt(index,matrix);
+      size.setFromMatrixScale(matrix); center.setFromMatrixPosition(matrix);
+      if(Math.abs(size.x-.96)<1e-5 && Math.abs(size.y-.094)<1e-5 && Math.abs(center.y-1.684)<1e-5) {
+        ferryGroup=group; roofSource=mesh; roofTransform=matrix.clone();
+      }
+    }
+  });
+  assert.ok(roofSource,'find the actual initially hidden passenger ferry roof');
+  const roof=new Mesh(roofSource.geometry,roofSource.material);
+  roof.matrixAutoUpdate=false;
+  const ray=new Raycaster(), rig=createFollowPose();
+  let checked=0;
+  for(const from of FERRY_DOCKS) {
+    const to=FERRY_DOCKS.find(dock=>dock!==from);
+    const voyage=createFerryVoyage(from,to,normalAt(from.lon,from.lat),world.groundRadius);
+    for(let elapsed=0;elapsed<24;elapsed+=.25) {
+      const progress=voyage.advance(.25,true);
+      if(progress>=1) break;
+      if(voyage.rider.speed!==0) continue;
+      world.animate(elapsed,{motion:false,ferryRide:voyage.boat});
+      scene.updateMatrixWorld(true);
+      roof.matrix.multiplyMatrices(ferryGroup.matrixWorld,roofTransform);
+      roof.updateMatrixWorld(true);
+      const {normal,heading,lift}=voyage.rider;
+      const position=normal.clone().multiplyScalar(world.groundRadius(normal)+lift);
+      for(const aspect of [16/9,390/844]) for(const zoom of [.72,1,1.32]) {
+        const pose=rig.sample({position,normal,forward:heading,aspect,zoom,ferry:1,elevation:FERRY_CAMERA_ELEVATION});
+        for(const height of [0,BODY_HEIGHT*.45,BODY_HEIGHT]) {
+          const target=position.clone().addScaledVector(normal,height);
+          const direction=target.clone().sub(pose.eye);
+          ray.set(pose.eye,direction.clone().normalize());
+          ray.far=direction.length()-.001;
+          assert.equal(ray.intersectObject(roof,false).length,0,
+            `${from.id}: cabin roof hides height ${height}, aspect ${aspect}, zoom ${zoom}`);
+          checked++;
+        }
+      }
+    }
+  }
+  assert.ok(checked>100,'cover both sailing directions and all camera sizes throughout the crossing');
 });

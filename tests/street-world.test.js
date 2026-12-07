@@ -1,3 +1,4 @@
+import { STEP_HEIGHT, COLLISION_HEIGHT, COLLISION_RADIUS, NAVIGATION_RADIUS, CAMERA_CLEARANCE, CAMERA_MIN_DISTANCE, RESIDENT_OFFSET } from '../src/character-metrics.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Scene, Vector3 } from 'three';
@@ -15,12 +16,19 @@ const scene = new Scene();
 globalThis.document = { createElement: () => ({ getContext: () => ({fillRect() {}, strokeRect() {}, fillText() {}}) }) };
 const world = createPlanetWorld(scene);
 delete globalThis.document;
-const obstacles = createCameraObstacles(scene);
+const obstacles = createCameraObstacles(scene, {radius: CAMERA_CLEARANCE, minDistance: CAMERA_MIN_DISTANCE});
 const foot = new Vector3();
-const walkable = radial => world.canWalk(radial) && obstacles.canOccupy(foot.copy(radial).multiplyScalar(world.surfaceRadius(radial) + .45), radial, {radius: .20});
-const navigation = createStreetNavigation(radial => world.canWalk(radial) && obstacles.canOccupy(foot.copy(radial).multiplyScalar(world.surfaceRadius(radial) + .45), radial, {radius: .22}));
+const walkable = radial => world.canWalk(radial) && obstacles.canOccupy(foot.copy(radial).multiplyScalar(Math.max(world.surfaceRadius(radial) + STEP_HEIGHT, world.groundRadius(radial))), radial, {radius: COLLISION_RADIUS, height: COLLISION_HEIGHT});
+const navigation = createStreetNavigation(radial => world.canWalk(radial) && obstacles.canOccupy(foot.copy(radial).multiplyScalar(Math.max(world.surfaceRadius(radial) + STEP_HEIGHT, world.groundRadius(radial))), radial, {radius: NAVIGATION_RADIUS, height: COLLISION_HEIGHT}));
 const sites = [...stops, ...OPTIONAL_DISCOVERIES, ...HARBOUR_SITES];
-const anchors = new Map(sites.map(site => [site.id, navigation.nearestWalkable(normalAt(site.lon, site.lat + (site.type === 'ferry' ? site.bank === 'island' ? -3.2 : 3.2 : 0)), 3.5)]));
+const anchors = new Map(sites.map(site => {
+  let radial = normalAt(site.lon, site.lat + (site.type === 'ferry' ? site.bank === 'island' ? -3.2 : 3.2 : 0));
+  if (site.person && stops.includes(site)) {
+    const side = new Vector3().crossVectors(new Vector3(0, 1, 0), radial).normalize();
+    radial.multiplyScalar(Math.cos(RESIDENT_OFFSET)).addScaledVector(side, Math.sin(RESIDENT_OFFSET));
+  }
+  return [site.id, navigation.nearestWalkable(radial, site.person ? 3 : 3.5)];
+}));
 
 test('every story and landmark has a safe nearby interaction point outside buildings and canopies', () => {
   for (const site of sites) {
@@ -63,11 +71,11 @@ test('both ferries finish at safe accessible landings without a final position j
   for (const from of FERRY_DOCKS) {
     const to = FERRY_DOCKS.find(dock => dock !== from);
     const fromLand = anchors.get(from.id), toLand = anchors.get(to.id);
-    const voyage = createFerryVoyage(from, to, fromLand, world.surfaceRadius, {fromLand, toLand});
+    const voyage = createFerryVoyage(from, to, fromLand, world.groundRadius, {fromLand, toLand});
     let progress = 0, previous;
     for (let frame = 0; frame < 1200 && progress < 1; frame++) {
       progress = voyage.advance(1 / 60, false);
-      const point = voyage.rider.normal.clone().multiplyScalar(world.surfaceRadius(voyage.rider.normal) + voyage.rider.lift);
+      const point = voyage.rider.normal.clone().multiplyScalar(world.groundRadius(voyage.rider.normal) + voyage.rider.lift);
       if (previous) assert.ok(point.distanceTo(previous) < .65);
       previous = point;
     }

@@ -23,7 +23,7 @@ export function createInkRenderer(renderer) {
     cameraNear: {value: .12},
     cameraFar: {value: 320},
     inverseViewProjection: {value: new THREE.Matrix4()},
-    ink: {value: new THREE.Color('#2e3b3e')},
+    ink: {value: new THREE.Color('#303634')},
   };
   const material = new THREE.ShaderMaterial({
     uniforms,
@@ -53,18 +53,20 @@ export function createInkRenderer(renderer) {
           float nz=viewDepth(neighbour);
           // A depth discontinuity is an object contour; gradual sloping roads
           // and continuous rounded heads stay clear of a triangulated wireframe.
-          float difference=abs(z-nz)/max(1.,min(z,nz));
+          float difference=abs(z-nz)/max(cameraNear*4.,min(z,nz));
           float discontinuity=smoothstep(.018,.050,difference);
           edge=max(edge,discontinuity);
           vec3 nc=texture2D(image,uv).rgb;
           float contrast=length(source.rgb-nc);
-          // Subtle colour boundaries preserve drawn window frames and seams.
-          detail=max(detail,smoothstep(.20,.48,contrast)*.22);
+          // Ink material changes such as window frames, but leave the two
+          // illumination tones clear: a cel shadow is not a drawn polygon edge.
+          float pigment=length(normalize(source.rgb+vec3(.001))-normalize(nc+vec3(.001)));
+          detail=max(detail,smoothstep(.16,.40,contrast)*smoothstep(.08,.24,pigment)*.38);
         }
         vec4 p=inverseViewProjection*vec4(vUv*2.-1.,d*2.-1.,1.);
         vec3 worldPoint=p.xyz/max(abs(p.w),.0001);
         float pressure=.87+.13*hash(floor(worldPoint*47.));
-        float strength=max(edge*.76,detail)*pressure;
+        float strength=max(edge*.90,detail)*pressure;
         // Sky is already a two-colour drawing and must retain its pale clouds.
         if(d>.999999) strength*=.68;
         vec3 outlined=mix(source.rgb,min(source.rgb,ink),strength);
@@ -84,7 +86,7 @@ export function createInkRenderer(renderer) {
     const width = Math.max(1, Math.round(bufferSize.x));
     const height = Math.max(1, Math.round(bufferSize.y));
     target.setSize(width, height);
-    const penWidth = .85 * renderer.getPixelRatio();
+    const penWidth = 1.0 * renderer.getPixelRatio();
     uniforms.pixel.value.set(penWidth / width, penWidth / height);
   }
   setSize();

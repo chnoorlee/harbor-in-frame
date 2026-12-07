@@ -31,9 +31,13 @@ test('ink edges follow rotated spherical prop transforms without changing source
     new Vector3(1.7, 3.2, 0.9),
   );
   const outline = createInkEdges(source, [matrix]);
-  const positions = outline.geometry.attributes.position;
-  assert.ok(outline.isLineSegments && positions.count > 0 && positions.count % 2 === 0);
-  assert.ok(Array.from(positions.array).every(Number.isFinite));
+  const {instanceStart,instanceEnd} = outline.geometry.attributes;
+  assert.ok(outline.isLineSegments2 && instanceStart.count > 0 && instanceStart.count === instanceEnd.count);
+  for(const endpoints of [instanceStart,instanceEnd]) {
+    for(let index=0;index<endpoints.count;index++) {
+      assert.ok([endpoints.getX(index),endpoints.getY(index),endpoints.getZ(index)].every(Number.isFinite));
+    }
+  }
   source.computeBoundingBox();
   outline.geometry.computeBoundingBox();
   const expected = source.boundingBox.clone().applyMatrix4(matrix);
@@ -70,5 +74,27 @@ test('all neighbours and the postie keep valid poses and return exactly to rest'
     }
     actor.pose(0, 0);
     assert.deepEqual(snapshot(), resting, actor.root.name + ': neutral/reduced-motion pose must not accumulate drift');
+  }
+});
+
+test('walking soles stay above the local street and one foot supports every pose', () => {
+  const actor = makeCast()({coat:0xf0bd58,hat:0xc94c43,pants:0x286b66,skin:0xdda57b,accessory:'mail'});
+  const soles=[];
+  actor.root.traverse(part => { if(part.name==='shoe-sole') soles.push(part); });
+  assert.equal(soles.length,2);
+  const vertex=new Vector3();
+  for(const phase of [-1,-.75,-.59,-.25,0,.25,.59,.75,1]) {
+    actor.pose(phase,0);
+    actor.root.updateMatrixWorld(true);
+    let minimum=Infinity;
+    for(const sole of soles) {
+      const positions=sole.geometry.attributes.position;
+      for(let i=0;i<positions.count;i++) {
+        vertex.fromBufferAttribute(positions,i).applyMatrix4(sole.matrixWorld);
+        minimum=Math.min(minimum,vertex.y);
+        assert.ok(vertex.y>=.01199,`phase ${phase}: a sole penetrated the street`);
+      }
+    }
+    assert.ok(Math.abs(minimum-.012)<1e-6,`phase ${phase}: both feet float above the street`);
   }
 });

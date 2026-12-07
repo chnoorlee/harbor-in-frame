@@ -18,6 +18,7 @@ const garden = normalAt(16, -37);
 const headland = normalAt(144, -35);
 const southernHill = normalAt(269, -48);
 const pineColors = ['#397758', '#528c61', '#679b6d', '#75a675', '#86b17d', '#9abb8c'];
+const FACADE_HEIGHT = 1.4;
 const palettes = [
   ['#d3d8c6','#eff0dd','#9ca799','#34464a'],
   ['#c5a29a','#ede0c7','#947d79','#3b4b4a'],
@@ -200,7 +201,64 @@ function trail(scene, directions, width, color, lift = .028) {
     color, surface:'landscape', side:THREE.DoubleSide, polygonOffset:true, polygonOffsetFactor:-2
   }));
   path.receiveShadow=true;
+  path.userData.walkableSurface=true;
   scene.add(path);
+}
+
+// Ground contact uses the same triangles as the drawn paths, without testing
+// furniture or building roofs. Direction cells keep per-actor queries local.
+function createGroundSampler(scene) {
+  const resolution=32;
+  const cells=new Map();
+  const axis=value=>Math.max(0,Math.min(resolution-1,Math.floor((value+1)*resolution*.5)));
+  const key=(x,y,z)=>(x*resolution+y)*resolution+z;
+  const a=new THREE.Vector3(), b=new THREE.Vector3(), c=new THREE.Vector3();
+  const na=new THREE.Vector3(), nb=new THREE.Vector3(), nc=new THREE.Vector3();
+  const matrix=new THREE.Matrix4(), instance=new THREE.Matrix4();
+
+  function addGeometry(geometry,transform) {
+    const positions=geometry.attributes.position, indices=geometry.index;
+    const count=indices?indices.count:positions.count;
+    for(let i=0;i<count;i+=3) {
+      a.fromBufferAttribute(positions,indices?indices.getX(i):i).applyMatrix4(transform);
+      b.fromBufferAttribute(positions,indices?indices.getX(i+1):i+1).applyMatrix4(transform);
+      c.fromBufferAttribute(positions,indices?indices.getX(i+2):i+2).applyMatrix4(transform);
+      na.copy(a).normalize(); nb.copy(b).normalize(); nc.copy(c).normalize();
+      // Normalizing points inside a triangle can bulge slightly beyond its
+      // corner directions. The angular sagitta makes the hash conservative.
+      const pad=1-Math.min(na.dot(nb),nb.dot(nc),nc.dot(na))+1e-6;
+      const minX=axis(Math.min(na.x,nb.x,nc.x)-pad), maxX=axis(Math.max(na.x,nb.x,nc.x)+pad);
+      const minY=axis(Math.min(na.y,nb.y,nc.y)-pad), maxY=axis(Math.max(na.y,nb.y,nc.y)+pad);
+      const minZ=axis(Math.min(na.z,nb.z,nc.z)-pad), maxZ=axis(Math.max(na.z,nb.z,nc.z)+pad);
+      const triangle=[a.clone(),b.clone(),c.clone()];
+      for(let x=minX;x<=maxX;x++) for(let y=minY;y<=maxY;y++) for(let z=minZ;z<=maxZ;z++) {
+        const id=key(x,y,z);
+        if(!cells.has(id)) cells.set(id,[]);
+        cells.get(id).push(triangle);
+      }
+    }
+  }
+
+  scene.updateMatrixWorld(true);
+  scene.traverse(mesh=>{
+    if(mesh.userData.walkableSurface) addGeometry(mesh.geometry,mesh.matrixWorld);
+    for(const index of mesh.userData.walkableInstances??[]) {
+      mesh.getMatrixAt(index,instance);
+      matrix.multiplyMatrices(mesh.matrixWorld,instance);
+      addGeometry(mesh.geometry,matrix);
+    }
+  });
+  const ray=new THREE.Ray(), hit=new THREE.Vector3();
+  return direction=>{
+    let radius=surfaceRadius(direction);
+    const triangles=cells.get(key(axis(direction.x),axis(direction.y),axis(direction.z)));
+    if(!triangles) return radius;
+    ray.direction.copy(direction);
+    for(const [a,b,c] of triangles) {
+      if(ray.intersectTriangle(a,b,c,false,hit)) radius=Math.max(radius,hit.dot(direction));
+    }
+    return radius;
+  };
 }
 
 function range(from,to,count) {
@@ -275,7 +333,7 @@ function makeBatch() {
   };
   const posed = new THREE.Object3D();
   const yaw = new THREE.Quaternion();
-  function part(anchor,rotation,shape,color,x,y,z,w,h,d,turn=0,detail=false) {
+  function part(anchor,rotation,shape,color,x,y,z,w,h,d,turn=0,detail=false,walkable=false) {
     const key = shape + (detail ? '-details' : '');
     if (!groups.has(key)) groups.set(key,{shape,detail,items:[]});
     posed.position.set(x,y,z).applyQuaternion(rotation).add(anchor);
@@ -283,7 +341,7 @@ function makeBatch() {
     if (turn) posed.quaternion.multiply(yaw.setFromAxisAngle(north,turn));
     posed.scale.set(w,h,d);
     posed.updateMatrix();
-    groups.get(key).items.push([color,posed.matrix.clone()]);
+    groups.get(key).items.push([color,posed.matrix.clone(),walkable]);
   }
   function bind(anchor,rotation) {
     return (...parts)=>part(anchor,rotation,...parts);
@@ -298,14 +356,17 @@ function makeBatch() {
       }
       mesh.castShadow=!detail;
       mesh.receiveShadow=true;
+      mesh.userData.walkableInstances=items.flatMap((item,index)=>item[2]?[index]:[]);
       group.add(mesh);
       if(!detail && ['box','softbox','prism','roof'].includes(shape)) {
         const scale=new THREE.Vector3();
         const outlined=items.filter(([,matrix])=>{
           scale.setFromMatrixScale(matrix);
-          return Math.max(scale.x,scale.z)>.65 && (scale.y>.65||shape==='roof');
+          const wall=Math.max(scale.x,scale.z)>.55 && scale.y>.45;
+          const ledge=Math.max(scale.x,scale.z)>.75 && scale.y>.09 && Math.min(scale.x,scale.z)>.12;
+          return wall||ledge||shape==='roof';
         }).map(([,matrix])=>matrix);
-        if(outlined.length) group.add(createInkEdges(geometry[shape],outlined,{opacity:.82,color:'#293c3d',wobble:.007}));
+        if(outlined.length) group.add(createInkEdges(geometry[shape],outlined,{opacity:.88,color:'#303634',wobble:.007}));
       }
     }
   }
@@ -341,11 +402,22 @@ function plaque(scene,direction,x,y,z,width,height,label,paper='#285b54',lift=0,
   scene.add(mesh);
 }
 
-function house(at,width,depth,levels,palette,{awning=false, balcony=false, roof=false,shop=false} = {}) {
+// Raise storeys, openings and their attached details together while preserving
+// each street footprint and the original spherical neighbourhood layout.
+function facade(at) {
+  return (shape,color,x,y,z,w,h,d,...rest)=>at(shape,color,x,y*FACADE_HEIGHT,z,w,h*FACADE_HEIGHT,d,...rest);
+}
+
+function facadePlaque(scene,direction,x,y,z,width,height,...rest) {
+  plaque(scene,direction,x,y*FACADE_HEIGHT,z,width,height*FACADE_HEIGHT,...rest);
+}
+
+function house(draw,width,depth,levels,palette,{awning=false, balcony=false, roof=false,shop=false} = {}) {
+  const at=facade(draw);
   const box=(...args)=>at('box',...args);
   const [body,trim,dark,glass]=palette;
   const height=levels*.63+.14;
-  box(dark,0,-.06,0,width+.10,.28,depth+.11);
+  box(dark,0,-.06,0,width+.10,.28,depth+.11,0,false,true);
   at('softbox',body,0,height*.5-.08,0,width,height+.16,depth);
   box(dark,0,height-.025,0,width+.18,.10,depth+.16);
   box(trim,0,height+.060,0,width+.23,.13,depth+.21);
@@ -417,10 +489,11 @@ function house(at,width,depth,levels,palette,{awning=false, balcony=false, roof=
       box('#f0c782',x,.31,depth*.5+.074,width*.24,.35,.018,0,true);
       box(trim,x,.29,depth*.5+.087,.024,.39,.025,0,true);
     }
-    box('#315f58',0,.28,depth*.5+.078,width*.21,.49,.026,0,true);
+    const doorHeight=.75/FACADE_HEIGHT;
+    box('#315f58',0,.035+doorHeight*.5,depth*.5+.078,width*.21,doorHeight,.026,0,true);
     box('#e6c994',width*.07,.27,depth*.5+.10,.019,.10,.026,0,true);
     for(const x of [-width*.47,width*.47]) box(trim,x,.34,depth*.5+.17,.095,.68,.25,0,true);
-    box(trim,0,.06,depth*.5+.18,width+.14,.095,.37,0,true);
+    box(trim,0,.06,depth*.5+.18,width+.14,.095,.37,0,true,true);
   }
   if(awning) {
     const n=Math.ceil(width/.12);
@@ -444,9 +517,10 @@ function letterbox(at, color='#326b57') {
 
 function teaShop(scene,direction,bind) {
   const at=bind(direction);
+  const frontage=facade(at);
   house(at,2.44,1.52,2,['#d4b879','#efe0b8','#517465','#3c6663'],{awning:true,balcony:true,shop:true});
-  plaque(scene,direction,0,.85,.95,2.15,.29,'海風茶餐廳','#416c61');
-  plaque(scene,direction,1.25,1.40,.91,.30,1.05,'茶餐廳','#70443e',0,0,{vertical:true,neon:true});
+  facadePlaque(scene,direction,0,.85,.95,2.15,.29,'海風茶餐廳','#416c61');
+  facadePlaque(scene,direction,1.25,1.40,.91,.30,1.05,'茶餐廳','#70443e',0,0,{vertical:true,neon:true});
   // An outdoor red stool, tea cup and pineapple bun remain legible at walking distance.
   at('drum','#d9bf91',-.70,.47,1.33,.49,.065,.49,0,true);
   at('drum','#51685b',-.70,.25,1.33,.055,.42,.055,0,true);
@@ -464,7 +538,7 @@ function teaShop(scene,direction,bind) {
   stripedBag(at,1.18,1.10,0,.86);
   eggWaffle(at,-.58,1.34,.56,.58);
   // A scalloped shop canopy and chunky menu board are visible from a passing stroll.
-  for(let i=0;i<8;i++) at('drum',i%2?'#cfb58b':'#557e6b',-.98+i*.28,.54,1.12,.25,.09,.15,0,true);
+  for(let i=0;i<8;i++) frontage('drum',i%2?'#cfb58b':'#557e6b',-.98+i*.28,.54,1.12,.25,.09,.15,0,true);
   at('box','#ad9d7e',-1.08,.35,.86,.06,.70,.08,0,true);
   plaque(scene,direction,-1.08,.63,.91,.32,.39,'凍啡','#31594f');
 }
@@ -553,15 +627,15 @@ function populate(scene) {
     const shop=index%3!==1;
     house(bind(n,heading),w,d,floors,palettes[index%palettes.length],{awning:shop,balcony:index%3===0,roof:floors<3,shop});
     if(shop&&index%8===0) {
-      plaque(scene,n,0,.81,d*.5+.39,w*.88,.23,['昌記士多','海記冰室','永安書局'][Math.floor(index/8)%3],'#5c6853',0,heading);
+      facadePlaque(scene,n,0,.81,d*.5+.39,w*.88,.23,['昌記士多','海記冰室','永安書局'][Math.floor(index/8)%3],'#5c6853',0,heading);
       newspaperRack(bind(n,heading),-w*.57,d*.5+.19,0,.65);
     }
     if(shop&&index%9===2) produceCrate(bind(n,heading),w*.52,d*.5+.16,0,.70);
     if(shop&&index%13===0) stripedBag(bind(n,heading),w*.53,d*.5+.21,0,.72);
     if(index===5||index===25||index===32) {
       const signColor=index===25?'#315c60':'#78463f';
-      plaque(scene,n,w*.5+.13,1.52,d*.5+.11,.28,1.02,index===25?'涼茶':'押',signColor,0,heading,{vertical:true,neon:true});
-      bind(n,heading)('box','#5c7163',w*.5,1.99,d*.5,.40,.035,.035,0,true);
+      facadePlaque(scene,n,w*.5+.13,1.52,d*.5+.11,.28,1.02,index===25?'涼茶':'押',signColor,0,heading,{vertical:true,neon:true});
+      facade(bind(n,heading))('box','#5c7163',w*.5,1.99,d*.5,.40,.035,.035,0,true);
     }
     if(index%11===3&&Math.abs(lon)>70) ridgeTower(bind(offset(n,1.45,-.3)),.62);
   }
@@ -573,12 +647,12 @@ function populate(scene) {
     }
     const base=bind(hub,0,.025);
     letterbox(bind(offset(hub,-.85,-.65)),index===0?'#326b57':'#6b8770');
-    base('drum','#978c75',0,.02,0,index===0?1.13:1.35,.065,index===0?1.13:1.35);
-    base('drum','#c1aa83',0,.052,0,index===0?1.03:1.23,.042,index===0?1.03:1.23,0,true);
+    base('drum','#978c75',0,.02,0,index===0?1.13:1.35,.065,index===0?1.13:1.35,0,false,true);
+    base('drum','#c1aa83',0,.052,0,index===0?1.03:1.23,.042,index===0?1.03:1.23,0,true,true);
     if(index!==0) {
       for(let i=0;i<8;i++) {
         const angle=i*Math.PI/4;
-        base('box','#ddc095',Math.cos(angle)*.52,.08,Math.sin(angle)*.52,.085,.017,.070,angle,true);
+        base('box','#ddc095',Math.cos(angle)*.52,.08,Math.sin(angle)*.52,.085,.017,.070,angle,true,true);
       }
     }
   }
@@ -632,25 +706,26 @@ function populate(scene) {
 
   const blueAnchor=oriented(blue,-2.3,-2.48);
   house(bind(blueAnchor),2.62,1.74,3,['#477f9d','#add0c2','#376f8a','#224d68'],{awning:true,balcony:true,shop:true});
-  plaque(scene,blueAnchor,0,.81,1.24,1.68,.27,'藍屋生活館','#214f69');
+  facadePlaque(scene,blueAnchor,0,.81,1.24,1.68,.27,'藍屋生活館','#214f69');
   const blueDetails=bind(blueAnchor);
+  const blueFacade=facade(blueDetails);
   for(const x of [-1.20,1.20]) {
     blueDetails('drum','#9b6652',x,.13,1.12,.20,.24,.20,0,true);
     blueDetails('leaf','#6f9b71',x,.34,1.12,.32,.35,.29,0,true);
   }
-  blueDetails('box','#d38469',.31,.28,.99,.016,.15,.019,0,true);
+  blueFacade('box','#d38469',.31,.28,.99,.016,.15,.019,0,true);
   foldingStool(blueDetails,.86,1.17,0,.85);
   stripedBag(blueDetails,.48,1.16,0,.72);
   // Bamboo poles, flower boxes and rolled blinds give this facade its domestic scale.
   for(const side of [-1,1]) {
-    blueDetails('box','#b59d6b',side*.92,1.22,1.36,.035,.66,.035,0,true);
-    blueDetails('box','#876a51',side*.91,.93,1.09,.41,.12,.18,0,true);
-    for(let i=0;i<3;i++) blueDetails('leaf',i%2?'#7e9c67':'#b59675',side*.91+(i-1)*.11,1.04,1.09,.16,.17,.15,0,true);
+    blueFacade('box','#b59d6b',side*.92,1.22,1.36,.035,.66,.035,0,true);
+    blueFacade('box','#876a51',side*.91,.93,1.09,.41,.12,.18,0,true);
+    for(let i=0;i<3;i++) blueFacade('leaf',i%2?'#7e9c67':'#b59675',side*.91+(i-1)*.11,1.04,1.09,.16,.17,.15,0,true);
   }
-  blueDetails('box','#a3a480',0,1.53,1.36,1.88,.021,.021,0,true);
+  blueFacade('box','#a3a480',0,1.53,1.36,1.88,.021,.021,0,true);
   for(const [i,color] of ['#d0bc8d','#af7160','#769b91'].entries()) {
-    blueDetails('box',color,-.49+i*.47,1.38,1.36,.29,.29,.025,0,true);
-    blueDetails('box','#d6c99b',-.49+i*.47,1.53,1.36,.023,.05,.031,0,true);
+    blueFacade('box',color,-.49+i*.47,1.38,1.36,.29,.29,.025,0,true);
+    blueFacade('box','#d6c99b',-.49+i*.47,1.53,1.36,.023,.05,.031,0,true);
   }
 
   for(let i=0;i<6;i++) {
@@ -970,6 +1045,7 @@ export function createPlanetWorld(scene) {
   addSurface(scene);
   infrastructure(scene);
   const beacon=populate(scene);
+  const groundRadius=createGroundSampler(scene);
   const lights=signalLights(scene,beacon);
   const water=waterMarks(scene);
   const ferry=vehicle(scene,'ferry');
@@ -1025,5 +1101,5 @@ export function createPlanetWorld(scene) {
     }
   }
   animate(0);
-  return {animate,surfaceRadius,canWalk};
+  return {animate,surfaceRadius,groundRadius,canWalk};
 }

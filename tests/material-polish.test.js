@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BoxGeometry, EdgesGeometry, Matrix4, ShaderLib } from 'three';
+import { Box3, BoxGeometry, EdgesGeometry, Matrix4, ShaderLib } from 'three';
 import { createInkEdges, createToonMaterial } from '../src/toon-style.js';
 
 test('paper wash stays object-local for regular meshes and scaled facade instances', () => {
@@ -20,7 +20,8 @@ test('paper wash stays object-local for regular meshes and scaled facade instanc
   assert.match(wallShader.vertexShader, /vPaintPoint = position \* paintScale/);
   assert.doesNotMatch(wallShader.fragmentShader, /gl_FragCoord|uniform float time/, 'paint cannot swim in screen space or over time');
   assert.match(wallShader.fragmentShader, /fwidth\(vPaintPoint\)/, 'distant grain must fade before it aliases');
-  assert.match(wallShader.fragmentShader, /reflectedLight\.directDiffuse \*= 0\.60/);
+  assert.match(wallShader.fragmentShader, /reflectedLight\.directDiffuse = material\.diffuseColor \* paintedTone/);
+  assert.match(wallShader.fragmentShader, /reflectedLight\.indirectDiffuse = vec3\(0\.0\)/, 'ambient light cannot bypass the painted illumination bands');
   plaster.dispose(); cloth.dispose();
 });
 
@@ -31,12 +32,25 @@ test('hand-drawn facade strokes are deterministic, segmented and keep the origin
   const ink = createInkEdges(geometry,matrices);
   const repeat = createInkEdges(geometry,matrices);
   const straight = new EdgesGeometry(geometry,38);
-  assert.ok(ink.geometry.attributes.position.count > straight.attributes.position.count * matrices.length * 2);
-  assert.deepEqual([...ink.geometry.attributes.position.array],[...repeat.geometry.attributes.position.array]);
+  const endpoints = lines => ['instanceStart','instanceEnd'].flatMap(name => {
+    const attribute = lines.geometry.attributes[name];
+    return Array.from({length:attribute.count},(_,i)=>[attribute.getX(i),attribute.getY(i),attribute.getZ(i)]).flat();
+  });
+  assert.ok(ink.geometry.attributes.instanceStart.count > straight.attributes.position.count * matrices.length);
+  assert.deepEqual(endpoints(ink),endpoints(repeat));
   assert.deepEqual([...geometry.attributes.position.array],before);
-  const colors = [...ink.geometry.attributes.color.array];
+  const pressure = ink.geometry.attributes.instanceColorStart;
+  const colors = Array.from({length:pressure.count},(_,i)=>pressure.getX(i));
   assert.ok(new Set(colors.map(value=>value.toFixed(3))).size > 5, 'pen pressure should vary along the structural strokes');
   assert.ok(colors.every(value=>Number.isFinite(value)&&value>.75&&value<1.5));
+  const expected = new Box3();
+  for(const matrix of matrices) expected.union(geometry.boundingBox.clone().applyMatrix4(matrix));
+  ink.geometry.computeBoundingBox();
+  assert.ok(ink.geometry.boundingBox.min.distanceTo(expected.min)<1e-6);
+  assert.ok(ink.geometry.boundingBox.max.distanceTo(expected.max)<1e-6, 'pen geometry cannot expand the original solids');
+  assert.equal(ink.userData.cameraObstacle,false, 'screen-space pen quads cannot push the follow camera');
+  assert.equal(ink.material.worldUnits,false, 'pen weight must remain stable across screen density and camera distance');
+  assert.ok(ink.material.linewidth >= 1 && ink.material.linewidth < 1.5);
   assert.equal(ink.material.depthWrite,false, 'ink cannot occlude neighbouring geometry');
   assert.ok(ink.material.opacity >= .6 && ink.material.opacity < 1);
   for(const line of [ink,repeat]) {line.geometry.dispose();line.material.dispose();}
