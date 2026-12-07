@@ -6,6 +6,13 @@ export const MIN_ELEVATION = 0.12;
 export const MAX_ELEVATION = 1.42;
 const { clamp, lerp } = MathUtils;
 
+/** Keep the courier low in a wide street view without cropping a zoomed shot.
+ * This is a lens shift, leaving the physical camera and collision boom alone.
+ */
+export function followVerticalOffset({ wide = 1, zoom = 1, ferry = 0 } = {}) {
+  return -.085 * clamp(wide, 0, 1) * clamp((1.32 - zoom) / .32, 0, 1) * (1 - clamp(ferry, 0, 1)) || 0;
+}
+
 /** A chest-height, spherical third-person boom. All vectors are world-space. */
 export function createFollowPose() {
   const focus = new Vector3();

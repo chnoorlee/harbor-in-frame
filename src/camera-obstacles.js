@@ -94,7 +94,7 @@ export function createCameraObstacles(scene, {
   }
   visit(scene);
 
-  function constrainDistance(focus, direction, maxDistance) {
+  function constrainDistance(focus, direction, maxDistance, sightline = false) {
     if (!Number.isFinite(maxDistance) || maxDistance <= 0) return 0;
     const length = direction.length();
     if (!Number.isFinite(length) || length < 1e-10) return maxDistance;
@@ -115,10 +115,13 @@ export function createCameraObstacles(scene, {
       const oy = e[1] * focus.x + e[5] * focus.y + e[9] * focus.z + e[13];
       const oz = e[2] * focus.x + e[6] * focus.y + e[10] * focus.z + e[14];
       const { min, max } = box.bounds;
+      const minX = sightline ? min.x : box.minX, maxX = sightline ? max.x : box.maxX;
+      const minY = sightline ? min.y : box.minY, maxY = sightline ? max.y : box.maxY;
+      const minZ = sightline ? min.z : box.minZ, maxZ = sightline ? max.z : box.maxZ;
       // The normal follow target may leave architecture containing it. A solo
       // portrait opts out: an eye inside a small street object is never clear.
       if (ox >= min.x && ox <= max.x && oy >= min.y && oy <= max.y && oz >= min.z && oz <= max.z) {
-        if (ignoreInside) continue;
+        if (ignoreInside && !sightline) continue;
         return 0;
       }
       const vx = e[0] * dx + e[4] * dy + e[8] * dz;
@@ -127,21 +130,21 @@ export function createCameraObstacles(scene, {
       let near = 0, far = closest;
       // Keep t in world-distance units: do not normalize the transformed ray.
       if (Math.abs(vx) < 1e-12) {
-        if (ox < box.minX || ox > box.maxX) continue;
+        if (ox < minX || ox > maxX) continue;
       } else {
-        const a = (box.minX - ox) / vx, b = (box.maxX - ox) / vx;
+        const a = (minX - ox) / vx, b = (maxX - ox) / vx;
         near = Math.max(near, Math.min(a, b)); far = Math.min(far, Math.max(a, b));
       }
       if (Math.abs(vy) < 1e-12) {
-        if (oy < box.minY || oy > box.maxY) continue;
+        if (oy < minY || oy > maxY) continue;
       } else {
-        const a = (box.minY - oy) / vy, b = (box.maxY - oy) / vy;
+        const a = (minY - oy) / vy, b = (maxY - oy) / vy;
         near = Math.max(near, Math.min(a, b)); far = Math.min(far, Math.max(a, b));
       }
       if (Math.abs(vz) < 1e-12) {
-        if (oz < box.minZ || oz > box.maxZ) continue;
+        if (oz < minZ || oz > maxZ) continue;
       } else {
-        const a = (box.minZ - oz) / vz, b = (box.maxZ - oz) / vz;
+        const a = (minZ - oz) / vz, b = (maxZ - oz) / vz;
         near = Math.max(near, Math.min(a, b)); far = Math.min(far, Math.max(a, b));
       }
       if (near > far || far < 0) continue;
@@ -170,7 +173,7 @@ export function createCameraObstacles(scene, {
         }
         if (solidNear > solidFar || solidFar < 0) continue;
       }
-      closest = Math.min(closest, Math.max(minDistance, near));
+      closest = Math.min(closest, Math.max(sightline ? 0 : minDistance, near));
     }
     return closest;
   }
@@ -238,5 +241,8 @@ export function createCameraObstacles(scene, {
     return true;
   }
 
-  return { constrainDistance, canOccupy, count: colliders.length };
+  // A visibility ray has no camera-radius padding. In particular, touching the
+  // deck at its endpoint is safe while a railing in front of a shin is not.
+  const constrainSightline = (focus, direction, distance) => constrainDistance(focus, direction, distance, true);
+  return { constrainDistance, constrainSightline, canOccupy, count: colliders.length };
 }

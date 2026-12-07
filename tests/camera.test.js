@@ -2,11 +2,29 @@ import { BODY_HEIGHT, CAMERA_NEAR, FERRY_CAMERA_ELEVATION } from '../src/charact
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Matrix4, Mesh, PerspectiveCamera, Quaternion, Raycaster, Scene, Vector3 } from 'three';
-import { createFollowPose, MIN_ELEVATION, MAX_ELEVATION, visibleAboveGlobe } from '../src/planet-camera.js';
+import { createFollowPose, MIN_ELEVATION, MAX_ELEVATION, visibleAboveGlobe, followVerticalOffset } from '../src/planet-camera.js';
 import { normalAt, RADIUS, stops } from '../src/planet-map.js';
 import { createPlanetWorld, surfaceRadius } from '../src/planet-world.js';
 import { createFerryVoyage } from '../src/planet-ferry.js';
 import { FERRY_DOCKS } from '../src/harbour-sites.js';
+
+test('wide follow leaves street ahead while retaining headroom and feet near the lower frame', () => {
+  const position = new Vector3(0, 18, 0), normal = new Vector3(0, 1, 0), forward = new Vector3(0, 0, 1);
+  const pose = createFollowPose().sample({position, normal, forward, aspect:16 / 9});
+  const camera = new PerspectiveCamera(pose.fov, 16 / 9, CAMERA_NEAR, 320);
+  camera.position.copy(pose.eye);
+  camera.quaternion.copy(pose.rotation);
+  camera.setViewOffset(1600, 900, 176, 900 * followVerticalOffset(), 1600, 900);
+  camera.updateMatrixWorld();
+  const feet = position.clone().project(camera), head = position.clone().addScaledVector(normal, BODY_HEIGHT).project(camera);
+  const feetY = (1 - feet.y) / 2, headY = (1 - head.y) / 2;
+  assert.ok(feetY > .86 && feetY < .94, 'default wide view leaves a little ground below the shoes');
+  assert.ok(headY > .38 && headY < .5, 'the courier should not occupy the upper half of the street view');
+  assert.ok((feet.x + 1) / 2 > .36 && (feet.x + 1) / 2 < .42);
+  assert.equal(followVerticalOffset({wide:0}), 0, 'portrait composition stays unchanged');
+  assert.equal(followVerticalOffset({zoom:1.32}), 0, 'zooming in reserves the lower edge for the shoes');
+  assert.equal(followVerticalOffset({ferry:1}), 0, 'the boat keeps its existing passenger framing');
+});
 
 test('close follow keeps the whole courier in frame at harbour stops, hills and portrait sizes', () => {
   const rig = createFollowPose();

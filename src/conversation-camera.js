@@ -3,8 +3,15 @@ import { CHARACTER_UNIT, BODY_HEIGHT, BODY_HALF_WIDTH, CAMERA_NEAR } from './cha
 
 const ELEVATIONS = [.13, .32, .58, .88, 1.12, 1.42];
 const YAW_OFFSETS = [0, .35, -.35, .7, -.7, 1.05, -1.05, 1.4, -1.4, 1.8, -1.8, 2.2, -2.2, 2.7, -2.7, Math.PI];
+const CONVERSATION_SEARCH = ELEVATIONS.map(elevation => ({elevation, offsets:YAW_OFFSETS}));
+const FRONT_OFFSETS = YAW_OFFSETS.filter(offset => Math.abs(offset) <= 1.05);
+const SOLO_SEARCH = [
+  ...ELEVATIONS.slice(0, 3).map(elevation => ({elevation, offsets:FRONT_OFFSETS})),
+  ...CONVERSATION_SEARCH,
+];
 const BODY_HEIGHTS = [.3, 1.1, 2.05].map(height => height * CHARACTER_UNIT);
-const SOLO_BODY_HEIGHTS = [.25, 1.1, 1.95].map(height => height * CHARACTER_UNIT);
+const SOLO_BODY_SAMPLES = [[.02,.24], [.25,.46], [.45,.30], [1.1,.46], [1.55,.40], [1.95,.46], [2.05,.24]]
+  .map(([height, width]) => [height * CHARACTER_UNIT, width * CHARACTER_UNIT]);
 const BODY_ENDS = [0, BODY_HEIGHT];
 
 /** Frame both people above the paper dialogue; walls must not crop their bodies. */
@@ -17,6 +24,10 @@ export function createConversationCamera(obstacles, { soloObstacles = obstacles 
   const across = new Vector3(), back = new Vector3(), right = new Vector3(), vertical = new Vector3(), bodySide = new Vector3();
   const focus = new Vector3(), eye = new Vector3(), point = new Vector3(), ray = new Vector3(), relative = new Vector3();
   const matrix = new Matrix4();
+  const previous = {
+    valid:false, hero:new Vector3(), other:new Vector3(), normal:new Vector3(), heading:new Vector3(),
+    hasOther:false, aspect:0,
+  };
 
   function keep(distance, minDistance, elevation, yaw, clear) {
     result.focus.copy(focus);
@@ -32,7 +43,13 @@ export function createConversationCamera(obstacles, { soloObstacles = obstacles 
 
   return {
     sample({ hero, other = null, normal, heading, aspect = 1.5 }) {
+      // The completed world's obstacles are static. A stationary wardrobe or
+      // dialogue should not repeat thousands of small-prop tests every frame.
+      if (previous.valid && previous.aspect === aspect && previous.hasOther === Boolean(other)
+        && previous.hero.equals(hero) && previous.normal.equals(normal) && previous.heading.equals(heading)
+        && (!other || previous.other.equals(other))) return result;
       const viewObstacles = other ? obstacles : soloObstacles;
+      const sightline = viewObstacles.constrainSightline ?? viewObstacles.constrainDistance;
       const safeAspect = Math.max(.1, aspect);
       const portrait = MathUtils.clamp((1 - safeAspect) / .55, 0, 1);
       result.fov = MathUtils.lerp(48, 64, portrait);
@@ -59,10 +76,12 @@ export function createConversationCamera(obstacles, { soloObstacles = obstacles 
       let bestFallback = -Infinity;
       let found = false;
 
-      // Search the whole low-angle ring before raising the camera over a roof.
-      for (const elevation of ELEVATIONS) {
+      // A wardrobe portrait should show the face. Try a modestly raised front
+      // view before a low shot behind the courier; two-person dialogue retains
+      // its original low-angle search around both neighbours.
+      for (const {elevation, offsets} of other ? CONVERSATION_SEARCH : SOLO_SEARCH) {
         let bestScore = Infinity;
-        for (const offset of YAW_OFFSETS) {
+        for (const offset of offsets) {
           const angle = preferredAngle + offset;
           back.copy(across).applyAxisAngle(up, angle).multiplyScalar(Math.cos(elevation))
             .addScaledVector(up, Math.sin(elevation)).normalize();
@@ -101,17 +120,17 @@ export function createConversationCamera(obstacles, { soloObstacles = obstacles 
               point.copy(actor).addScaledVector(actorUp, height);
               ray.subVectors(eye, point);
               const span = ray.length();
-              visibility = Math.min(visibility, viewObstacles.constrainDistance(point, ray, span) / span);
+              if (other) visibility = Math.min(visibility, viewObstacles.constrainDistance(point, ray, span) / span);
             }
             if (!other) {
               bodySide.subVectors(eye, actor).crossVectors(actorUp, bodySide).normalize();
-              for (const height of SOLO_BODY_HEIGHTS) for (const width of [-BODY_HALF_WIDTH, 0, BODY_HALF_WIDTH]) {
+              for (const [height, halfWidth] of SOLO_BODY_SAMPLES) for (const width of [-halfWidth, 0, halfWidth]) {
                 point.copy(actor).addScaledVector(actorUp, height).addScaledVector(bodySide, width);
                 ray.subVectors(point, eye);
                 const span = ray.length();
                 // Inspect the full silhouette from the camera. Casting out of
                 // a foot or shoulder inside a facade incorrectly ignores it.
-                if (span > 1e-8) visibility = Math.min(visibility, viewObstacles.constrainDistance(eye, ray, span) / span);
+                if (span > 1e-8) visibility = Math.min(visibility, sightline(eye, ray, span) / span);
               }
             }
             relative.copy(actor).addScaledVector(actorUp, 1.3 * CHARACTER_UNIT).sub(focus);
@@ -138,6 +157,13 @@ export function createConversationCamera(obstacles, { soloObstacles = obstacles 
         }
         if (found) break;
       }
+      previous.valid = true;
+      previous.hero.copy(hero);
+      if (other) previous.other.copy(other);
+      previous.hasOther = Boolean(other);
+      previous.normal.copy(normal);
+      previous.heading.copy(heading);
+      previous.aspect = aspect;
       return result;
     },
   };

@@ -154,3 +154,21 @@ test('occupancy follows rotated spherical buildings and nonuniform scale', () =>
   assert.equal(obstacles.canOccupy(point(1.2), up), false);
   assert.equal(obstacles.canOccupy(point(1.5), up), true);
 });
+
+test('portrait sightlines see a thin railing without treating the standing deck as a foot obstruction', () => {
+  const scene = new Scene();
+  building(scene, [0, -.05, 0], [2, .1, 2]);
+  building(scene, [0, .4, .5], [1.1, .035, .035]);
+  const obstacles = createCameraObstacles(scene, {
+    radius:.065, minDistance:.035, minThickness:.015, minFaceSize:.03, minLength:.25, ignoreInside:false,
+  });
+  const eye = new Vector3(0, .7, 1), foot = new Vector3(0, .005, 0);
+  const footRay = foot.clone().sub(eye), footDistance = footRay.length();
+  assert.equal(obstacles.constrainSightline(eye, footRay, footDistance), footDistance,
+    'a visible shoe touching its deck is not hidden by imaginary collision padding');
+  const shin = new Vector3(0, .1, 0), shinRay = shin.clone().sub(eye), shinDistance = shinRay.length();
+  assert.ok(obstacles.constrainSightline(eye, shinRay, shinDistance) < shinDistance * .6,
+    'a rail thinner than the walking-collision cutoff still blocks a shin');
+  assert.equal(obstacles.constrainSightline(new Vector3(0, .4, .5), forward, 1), 0,
+    'a portrait eye cannot begin inside the rail');
+});

@@ -5,6 +5,7 @@ import { createToonMaterial, createInkEdges } from '../src/toon-style.js';
 import { makeCast, castColors } from '../src/planet-characters.js';
 import { createFollowSolver } from '../src/follow-camera-solver.js';
 import { createConversationCamera } from '../src/conversation-camera.js';
+import { followVerticalOffset } from '../src/planet-camera.js';
 import { normalAt } from '../src/planet-map.js';
 import { CHARACTER_SCALE, CHARACTER_UNIT, CAMERA_NEAR } from '../src/character-metrics.js';
 
@@ -171,6 +172,10 @@ test('the actual dressed courier fits the follow and wardrobe cameras in landsca
   const openSpace = {constrainDistance: (_focus, _ray, distance) => distance};
   const follow = createFollowSolver(openSpace), portrait = createConversationCamera(openSpace);
   const matrix = new Matrix4(), point = new Vector3(), side = new Vector3();
+  const poses = [
+    [-.59, 0, 0], [0, 0, 0], [.59, 0, 0], [0, .045, .5],
+    ...[0, .6 * Math.PI, 1.2 * Math.PI, 1.6 * Math.PI].map(phase => [Math.sin(phase) * .59, 0, 0, {phase, strength:1}]),
+  ];
   for (const [lon, lat] of [[0, 0], [-29, 73]]) {
     const normal = normalAt(lon, lat);
     const heading = new Vector3(0, 1, 0).addScaledVector(normal, -normal.y).normalize();
@@ -179,19 +184,19 @@ test('the actual dressed courier fits the follow and wardrobe cameras in landsca
     actor.root.quaternion.setFromRotationMatrix(matrix.makeBasis(side, normal, heading));
     for (let outfit = 0; outfit < 4; outfit++) {
       actor.setOutfit({hair:outfit % 3, top:outfit, bottom:outfit, shoes:outfit});
-      for (const [step, idle, gesture] of [[-.59, 0, 0], [0, 0, 0], [.59, 0, 0], [0, .045, .5]]) {
-        actor.pose(step, idle, gesture);
+      for (const [step, idle, gesture, gait] of poses) {
+        actor.pose(step, idle, gesture, gait);
         actor.root.updateMatrixWorld(true);
-        for (const aspect of [16 / 9, 390 / 844]) for (const kind of ['follow', 'wardrobe']) {
+        for (const aspect of [16 / 9, 390 / 844]) for (const kind of ['follow', 'wardrobe']) for (const zoom of kind === 'follow' ? [1, 1.16, 1.32] : [1]) {
           const pose = kind === 'follow'
-            ? follow.solve({position:actor.root.position, normal, forward:heading, aspect, zoom:1.32})
+            ? follow.solve({position:actor.root.position, normal, forward:heading, aspect, zoom})
             : portrait.sample({hero:actor.root.position, normal, heading, aspect});
           const camera = new PerspectiveCamera(pose.fov, aspect, CAMERA_NEAR, 320);
           camera.position.copy(pose.eye);
           camera.quaternion.copy(pose.rotation);
           camera.setViewOffset(aspect * 1000, 1000,
             kind === 'follow' && aspect > 1 ? aspect * 110 : 0,
-            kind === 'wardrobe' ? 100 : 0, aspect * 1000, 1000);
+            kind === 'wardrobe' ? 100 : 1000 * followVerticalOffset({wide:aspect > 1 ? 1 : 0, zoom}), aspect * 1000, 1000);
           camera.updateMatrixWorld();
           let count = 0;
           actor.root.traverseVisible(mesh => {

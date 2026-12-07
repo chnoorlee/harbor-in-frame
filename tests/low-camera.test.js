@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BoxGeometry, Mesh, MeshToonMaterial, PerspectiveCamera, Quaternion, Scene, Vector3 } from 'three';
 import { createFollowSolver } from '../src/follow-camera-solver.js';
-import { createFollowPose, FOLLOW_ELEVATION } from '../src/planet-camera.js';
+import { createFollowPose, FOLLOW_ELEVATION, followVerticalOffset } from '../src/planet-camera.js';
 import { createCameraObstacles } from '../src/camera-obstacles.js';
 import { canWalk, createPlanetWorld, surfaceRadius } from '../src/planet-world.js';
 import { createStreetNavigation } from '../src/street-navigation.js';
@@ -13,6 +13,9 @@ function assertFramed(pose, position, normal, aspect) {
   const camera = new PerspectiveCamera(pose.fov, aspect, CAMERA_NEAR, 320);
   camera.position.copy(pose.eye);
   camera.quaternion.copy(pose.rotation);
+  const framingZoom = 4.2 * CHARACTER_UNIT / pose.eye.distanceTo(pose.focus);
+  const offset = followVerticalOffset({wide: aspect > 1 ? 1 : 0, zoom: framingZoom});
+  camera.setViewOffset(aspect * 1000, 1000, 0, offset * 1000, aspect * 1000, 1000);
   camera.updateMatrixWorld();
   const side = new Vector3(1, 0, 0).applyQuaternion(pose.rotation);
   for (const height of [0, BODY_HEIGHT]) {

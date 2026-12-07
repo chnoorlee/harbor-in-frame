@@ -6,7 +6,7 @@ import { createFerryVoyage } from './planet-ferry.js';
 import { RADIUS, normalAt, stops } from './planet-map.js';
 import { OPTIONAL_DISCOVERIES } from './planet-story.js';
 import { createPlanetWorld } from './planet-world.js';
-import { FOLLOW_ELEVATION, MIN_ELEVATION, MAX_ELEVATION, visibleAboveGlobe } from './planet-camera.js';
+import { FOLLOW_ELEVATION, MIN_ELEVATION, MAX_ELEVATION, visibleAboveGlobe, followVerticalOffset } from './planet-camera.js';
 import { createFollowSolver } from './follow-camera-solver.js';
 import { createCameraObstacles } from './camera-obstacles.js';
 import { createStreetNavigation } from './street-navigation.js';
@@ -62,7 +62,7 @@ export function createPlanetRuntime({ canvas, onFrame, onInteract, onFerryArriva
   const camera = new THREE.PerspectiveCamera(20, 1, CAMERA_NEAR, 320);
   const obstacles = createCameraObstacles(scene, { radius: CAMERA_CLEARANCE, minDistance: CAMERA_MIN_DISTANCE });
   const followSolver = createFollowSolver(obstacles);
-  const soloObstacles = createCameraObstacles(scene, { radius: CAMERA_CLEARANCE, minDistance: CAMERA_NEAR, minFaceSize: .12, minLength: .25, ignoreInside: false });
+  const soloObstacles = createCameraObstacles(scene, { radius: CAMERA_CLEARANCE, minDistance: CAMERA_NEAR, minThickness: .015, minFaceSize: .03, minLength: .25, ignoreInside: false });
   const conversationCamera = createConversationCamera(obstacles, { soloObstacles });
   const footProbe = new THREE.Vector3();
   function canWalk(radial, radius = COLLISION_RADIUS) {
@@ -531,7 +531,10 @@ export function createPlanetRuntime({ canvas, onFrame, onInteract, onFerryArriva
 
     hero.pose(walkCycle.advance(speed, delta, {
       active: mode === 'play', grounded: jumpHeight <= .005, reducedMotion: motionOff,
-    }), 0);
+    }), 0, 0, {
+      phase: walkCycle.phase,
+      strength: walkCycle.strength * (motionOff ? .28 / .59 : 1),
+    });
     place(hero.root, normal, heading, lift);
 
     for (const [index, stop] of residents.entries()) {
@@ -595,7 +598,9 @@ export function createPlanetRuntime({ canvas, onFrame, onInteract, onFerryArriva
     }
 
     desiredOrbit.setFromRotationMatrix(poseMatrix);
-    camera.quaternion.slerp(desiredOrbit, safeDistance < 3.2 * CHARACTER_UNIT && !intro && !scenic ? 1 : cameraRate);
+    // Zooming a little closer must not silently turn smooth follow into a cut.
+    // The obstruction check below still adopts a clear pose when necessary.
+    camera.quaternion.slerp(desiredOrbit, cameraRate);
     aim.lerp(aimTarget, cameraRate);
     lookDirection.set(0, 0, 1).applyQuaternion(camera.quaternion);
     const wide = clamp((viewport.width - 680) / 400, 0, 1) * clamp((aspect - 0.92) / 0.48, 0, 1);
@@ -634,7 +639,9 @@ export function createPlanetRuntime({ canvas, onFrame, onInteract, onFerryArriva
     camera.fov = motionOff ? targetFov : damp(camera.fov, targetFov, 6.3, delta);
     camera.aspect = aspect;
     const streetOffset = viewport.width * .11 * wide * playBlend * (1 - arrivalBlend) * (1 - conversationBlend);
-    camera.setViewOffset(viewport.width, viewport.height, streetOffset, viewport.height * .10 * conversationBlend, viewport.width, viewport.height);
+    const framingZoom = Math.max(currentZoom, 4.2 * CHARACTER_UNIT / Math.max(boomDistance, CAMERA_NEAR));
+    const verticalOffset = followVerticalOffset({wide, zoom:framingZoom, ferry:ferryBlend}) * playBlend * (1 - arrivalBlend) * (1 - conversationBlend);
+    camera.setViewOffset(viewport.width, viewport.height, streetOffset, viewport.height * (verticalOffset + .10 * conversationBlend), viewport.width, viewport.height);
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
     // Keyboard, joystick and compass use the rendered view, including a lateral

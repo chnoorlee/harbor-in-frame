@@ -12,7 +12,7 @@ const openSpace = {constrainDistance: (_focus, _ray, distance) => distance};
 
 const soloObstaclesFor = scene => createCameraObstacles(scene, {
   radius: CAMERA_CLEARANCE, minDistance: CAMERA_NEAR,
-  minFaceSize: .12, minLength: .25, ignoreInside: false,
+  minThickness: .015, minFaceSize: .03, minLength: .25, ignoreInside: false,
 });
 
 function cameraFor(pose, aspect) {
@@ -68,6 +68,23 @@ test('the opening monologue faces the courier and stays continuous over the pole
     previous = pose.rotation.clone();
     assert.ok(pose.eye.toArray().every(Number.isFinite));
   }
+});
+
+test('stationary portraits reuse the solved view but moving or resizing solves again', () => {
+  let probes = 0;
+  const solver = createConversationCamera({constrainDistance: (_focus, _ray, distance) => {probes++; return distance;}});
+  const options = {hero:new Vector3(0, 18, 0), normal:new Vector3(0, 1, 0), heading:new Vector3(0, 0, 1), aspect:16 / 9};
+  solver.sample(options);
+  const first = probes;
+  assert.ok(first > 0);
+  for (let frame = 0; frame < 120; frame++) solver.sample(options);
+  assert.equal(probes, first, 'the expensive small-prop table should be tested once for a stationary outfit view');
+  solver.sample({...options, aspect:390 / 844});
+  assert.ok(probes > first, 'rotating a phone must recompute full-body framing');
+  const resized = probes;
+  options.hero.x += .01;
+  solver.sample(options);
+  assert.ok(probes > resized, 'a moving actor must not retain a stale obstacle view');
 });
 
 test('an enclosed conversation keeps both complete bodies instead of accepting a cropped short boom', () => {
@@ -164,6 +181,32 @@ test('a wardrobe view cannot put its eye inside the small green letterbox', () =
   }
 });
 
+test('a wardrobe view rises slightly over a low counter before turning behind the courier', () => {
+  const scene = new Scene();
+  for (const yaw of [-1.2, -.6, 0, .6, 1.2]) {
+    const counter = new Mesh(new BoxGeometry(.59, .35, .12), new MeshToonMaterial());
+    counter.position.set(Math.sin(yaw) * .72, 18.175, Math.cos(yaw) * .72);
+    counter.rotation.y = yaw;
+    scene.add(counter);
+  }
+  const obstacles = soloObstaclesFor(scene);
+  const solver = createConversationCamera(obstacles);
+  const hero = new Vector3(0, 18, 0), normal = new Vector3(0, 1, 0), heading = new Vector3(0, 0, 1);
+  const raycaster = new Raycaster();
+  for (const aspect of [16 / 9, 390 / 844]) {
+    const pose = solver.sample({hero, normal, heading, aspect});
+    const facingEye = pose.eye.clone().sub(hero).addScaledVector(normal, -pose.eye.clone().sub(hero).dot(normal)).normalize();
+    assert.ok(pose.clear && facingEye.dot(heading) > .9, 'the portrait must show the face, not the mailbag');
+    assert.ok(pose.elevation > .13 && pose.elevation <= .58, 'a modest rise is sufficient above this counter');
+    for (const height of [0, BODY_HEIGHT * .5, BODY_HEIGHT]) {
+      const target = hero.clone().addScaledVector(normal, height);
+      raycaster.set(pose.eye, target.clone().sub(pose.eye).normalize());
+      raycaster.far = pose.eye.distanceTo(target);
+      assert.equal(raycaster.intersectObjects(scene.children).length, 0, 'counter geometry must not hide the whole-body portrait');
+    }
+  }
+});
+
 test('wardrobe portraits keep the full silhouette clear along the actual pier approach in either orientation', () => {
   const previousDocument = globalThis.document;
   globalThis.document = {createElement: () => ({getContext: () => ({fillRect() {}, strokeRect() {}, fillText() {}})})};
@@ -187,19 +230,22 @@ test('wardrobe portraits keep the full silhouette clear along the actual pier ap
   resident.copy(streets.nearestWalkable(resident, 3) ?? resident);
   const forward = resident.clone().addScaledVector(start, -resident.dot(start)).normalize();
   const solver = createConversationCamera(obstacles, {soloObstacles});
-  for (const distance of [0, .7, 1.1, 1.3, 1.4, 1.5, 1.6]) {
-    const normal = start.clone().multiplyScalar(Math.cos(distance / RADIUS)).addScaledVector(forward, Math.sin(distance / RADIUS)).normalize();
-    assert.ok(walkable(normal));
+  const north = new Vector3(0, 1, 0).addScaledVector(start, -start.y).normalize();
+  let checked = 0;
+  for (const route of [forward, north]) for (const distance of [0, .7, 1.1, 1.3, 1.4, 1.5, 1.6, 1.8, 2.0, 2.2, 2.4]) {
+    const normal = start.clone().multiplyScalar(Math.cos(distance / RADIUS)).addScaledVector(route, Math.sin(distance / RADIUS)).normalize();
+    if (!walkable(normal)) continue;
     const hero = normal.clone().multiplyScalar(world.groundRadius(normal));
     for (const yaw of [-Math.PI, -2, -1, 0, 1, 2]) for (const aspect of [16 / 9, 390 / 844]) {
-      const heading = forward.clone().addScaledVector(normal, -forward.dot(normal)).normalize().applyAxisAngle(normal, yaw);
+      const heading = route.clone().addScaledVector(normal, -route.dot(normal)).normalize().applyAxisAngle(normal, yaw);
       const pose = solver.sample({hero, normal, heading, aspect});
+      checked++;
       assert.ok(pose.clear, `${distance} / ${yaw} / ${aspect}: needs an unobstructed wardrobe view`);
       const side = new Vector3().crossVectors(normal, pose.eye.clone().sub(hero)).normalize();
-      for (const height of [.25, 1.1, 1.95]) for (const width of [-BODY_HALF_WIDTH, 0, BODY_HALF_WIDTH]) {
+      for (const height of [.02, .25, 1.1, 1.95]) for (const width of (height < .1 ? [-.08, 0, .08] : [-BODY_HALF_WIDTH, 0, BODY_HALF_WIDTH])) {
         const point = hero.clone().addScaledVector(normal, height * CHARACTER_UNIT).addScaledVector(side, width);
         const ray = point.clone().sub(pose.eye), span = ray.length();
-        assert.ok(soloObstacles.constrainDistance(pose.eye, ray, span) >= span * .995, 'a lower leg or shoulder is obscured');
+        assert.ok(soloObstacles.constrainSightline(pose.eye, ray, span) >= span * .995, `${distance} / ${yaw} / ${aspect}: a lower leg or shoulder is obscured`);
       }
       const camera = cameraFor(pose, aspect);
       for (const height of [0, BODY_HEIGHT]) {
@@ -208,4 +254,5 @@ test('wardrobe portraits keep the full silhouette clear along the actual pier ap
       }
     }
   }
+  assert.ok(checked >= 180, 'cover both the postie route and the northern deck/pavilion approach');
 });

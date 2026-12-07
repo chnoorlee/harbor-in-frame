@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { createToonMaterial } from './toon-style.js';
+import { sampleCharacterGait } from './character-gait.js';
 
 export const castColors = [
   { variant: 'pier', coat: 0x365f63, hat: 0xf6ebc5, pants: 0x415359, skin: 0xc78962, accessory: 0xe0b965 },
@@ -43,6 +44,42 @@ function loft(sections, contour = 10, roundness = 1) {
   return geometry;
 }
 
+// A coat is a closed, thick U-shaped shell, leaving a real front opening for
+// the shirt and a small hem vent rather than drawing a seam on a solid tube.
+function coatShell(sections, contour = 20) {
+  const positions=[], indices=[], stride=contour+1, rows=sections.length;
+  for(const inset of [0,.012]) for(const [y,width,front,back,opening] of sections) {
+    const start=Math.asin(Math.min(.9,opening/width));
+    for(let i=0;i<=contour;i++) {
+      const angle=start+(Math.PI*2-start*2)*i/contour;
+      const z=Math.cos(angle);
+      positions.push(Math.sin(angle)*(width-inset),y,z*((z>=0?front:back)-inset));
+    }
+  }
+  const inside=rows*stride;
+  for(let row=0;row<rows-1;row++) {
+    for(let i=0;i<contour;i++) {
+      const a=row*stride+i,b=a+1,c=a+stride,d=c+1;
+      indices.push(a,b,d,a,d,c,a+inside,d+inside,b+inside,a+inside,c+inside,d+inside);
+    }
+    for(const i of [0,contour]) {
+      const a=row*stride+i,b=a+stride;
+      if(i===0) indices.push(a,b,b+inside,a,b+inside,a+inside);
+      else indices.push(a,b+inside,b,a,a+inside,b+inside);
+    }
+  }
+  for(const row of [0,rows-1]) for(let i=0;i<contour;i++) {
+    const a=row*stride+i,b=a+1;
+    if(row===0) indices.push(a,a+inside,b+inside,a,b+inside,b);
+    else indices.push(a,b+inside,a+inside,a,b,b+inside);
+  }
+  const geometry=new THREE.BufferGeometry();
+  geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
 function patch(points, depth = .016) {
   const shape = new THREE.Shape();
   shape.moveTo(points[0][0], points[0][1]);
@@ -50,6 +87,41 @@ function patch(points, depth = .016) {
   shape.closePath();
   const geometry = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false, steps: 1, curveSegments: 2 });
   geometry.translate(0, 0, -depth / 2);
+  return geometry;
+}
+
+// Curve the whole closed surface, not only the boundary of large cap triangles.
+// Shared edge midpoints keep the front, back and rim watertight during bending.
+function subdivideClosedSurface(source, levels = 2) {
+  const vertices=[], lookup=new Map(), positions=source.attributes.position;
+  let indices=[];
+  for(let i=0;i<(source.index?.count??positions.count);i++) {
+    const vertex=source.index?source.index.getX(i):i;
+    const point=[positions.getX(vertex),positions.getY(vertex),positions.getZ(vertex)];
+    const key=point.map(value=>Math.round(value*1e7)).join(',');
+    if(!lookup.has(key)) { lookup.set(key,vertices.length/3); vertices.push(...point); }
+    indices.push(lookup.get(key));
+  }
+  for(let level=0;level<levels;level++) {
+    const edges=new Map(), refined=[];
+    const midpoint=(a,b)=>{
+      const key=a<b?a+':'+b:b+':'+a;
+      if(!edges.has(key)) {
+        edges.set(key,vertices.length/3);
+        for(let axis=0;axis<3;axis++) vertices.push((vertices[a*3+axis]+vertices[b*3+axis])/2);
+      }
+      return edges.get(key);
+    };
+    for(let i=0;i<indices.length;i+=3) {
+      const [a,b,c]=indices.slice(i,i+3),ab=midpoint(a,b),bc=midpoint(b,c),ca=midpoint(c,a);
+      refined.push(a,ab,ca,ab,b,bc,ca,bc,c,ab,bc,ca);
+    }
+    indices=refined;
+  }
+  const geometry=new THREE.BufferGeometry();
+  geometry.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
+  geometry.setIndex(indices);
+  source.dispose();
   return geometry;
 }
 
@@ -112,60 +184,104 @@ export function makeCast() {
   const box = new THREE.BoxGeometry(1, 1, 1);
   const shadow = new THREE.CircleGeometry(1, 24);
   const spectacles = new THREE.TorusGeometry(.047, .004, 4, 12);
-  const jacket = loft([
-    [.895, .267, .169, .151], [.925, .278, .176, .159],
-    [1.06, .272, .178, .161], [1.24, .269, .179, .163],
-    [1.36, .278, .169, .159], [1.435, .281, .146, .145],
-    [1.483, .245, .126, .127], [1.525, .151, .097, .096],
-    [1.54, .08, .077, .074],
-  ], 16, .70);
-  const hips = loft([[.785, .188, .123], [.89, .239, .151], [.955, .238, .148]], 12, .8);
-  const neck = loft([[1.50, .071, .067], [1.62, .064, .064], [1.675, .072, .066]], 12);
+  const jacket = coatShell([
+    [.884,.244,.160,.140,.034],[.918,.257,.162,.147,.024],
+    [1.02,.238,.152,.140,.012],[1.15,.227,.148,.139,.011],
+    [1.29,.230,.152,.141,.018],[1.395,.248,.143,.136,.033],
+    [1.455,.235,.126,.120,.052],[1.505,.147,.094,.091,.064],
+    [1.523,.078,.072,.070,.048],
+  ]);
+  const undershirt=loft([[.928,.205,.139,.126],[1.15,.202,.136,.126],[1.34,.208,.132,.124],[1.47,.146,.092,.088],[1.516,.067,.066,.062]],16,.85);
+  const hips = loft([[.785,.168,.119],[.89,.213,.142],[.955,.215,.142]],12);
+  const neck = loft([[1.49,.064,.06],[1.60,.059,.059],[1.65,.065,.061]],12);
   const face = loft([
-    [-.194, .041, .067, .053], [-.175, .089, .104, .081],
-    [-.13, .143, .142, .113], [-.065, .177, .159, .146],
-    [.025, .188, .165, .165], [.105, .183, .155, .168],
-    [.166, .144, .127, .143], [.199, .075, .075, .085],
-    [.207, .018, .021, .025],
-  ], 16);
-  // A continuous rounded forehead, cheek and small chin remain a closed volume
-  // from every camera angle. Features are tiny marks on that curved surface.
+    [-.188,.032,.057,.049],[-.168,.073,.095,.075],
+    [-.12,.125,.128,.105],[-.055,.159,.145,.137],
+    [.03,.172,.146,.156],[.112,.169,.142,.155],
+    [.167,.133,.118,.132],[.20,.069,.072,.079],[.207,.016,.02,.023],
+  ],12);
+  // Three front vertices share one quiet cel plane; cheeks turn cleanly away
+  // at the temples. This keeps the eyes on the skin, with a real profile nose.
+  const faceVertices=face.attributes.position;
+  for(let row=0;row<9;row++) {
+    const front=faceVertices.getZ(row*12);
+    for(const vertex of [0,1,11]) faceVertices.setZ(row*12+vertex,front);
+  }
+  face.computeVertexNormals();
+  // The drawn facial plane shares one normal. Averaging it into the curved
+  // skull makes the cel threshold cut a jagged mask across the eyes and nose.
+  // Cheeks, ears and the projecting nose retain their own volume and lighting.
+  const faceNormals=face.attributes.normal;
+  for(let row=1;row<8;row++) for(const vertex of [0,1,11]) {
+    faceNormals.setXYZ(row*12+vertex,0,0,1);
+  }
   const hairCap = loft([
-    [-.151, .143, .018, .142, 0, -.025], [-.07, .191, .042, .171, 0, -.018],
-    [.055, .208, .131, .181], [.139, .199, .169, .170],
-    [.206, .138, .129, .132], [.245, .028, .032, .035],
+    [-.145,.118,.016,.125,-.006,-.024],[-.074,.166,.035,.151,-.004,-.015],
+    [.057,.19,.124,.169,.004],[.142,.182,.154,.159,-.006],
+    [.204,.127,.12,.124,-.014],[.239,.025,.029,.032,-.019],
   ], 16);
   const hairVertices=hairCap.attributes.position;
-  for(let i=0;i<16;i++) hairVertices.setY(i,hairVertices.getY(i)+Math.sin(i*2.2)*.014);
+  const napeEdge=[-.10,-.101,-.11,-.12,-.122,-.126,-.137,-.156,-.136,-.166,-.146,-.132,-.116,-.108,-.101,-.099];
+  for(let i=0;i<16;i++) hairVertices.setY(i,napeEdge[i]);
   hairCap.computeVertexNormals();
-  // Two broad swept masses, instead of a fringe assembled from small beads.
-  const fringeLeft = loft([
-    [-.029,.008,.013,.018,-.181,.092], [.045,.038,.027,.038,-.151,.138],
-    [.101,.095,.033,.042,-.074,.153], [.16,.12,.037,.049,-.005,.13],
-    [.207,.075,.029,.041,.039,.087], [.226,.013,.012,.014,.06,.063],
-  ], 10);
-  const fringeRight = loft([
-    [-.043,.009,.013,.019,.181,.079], [.023,.035,.027,.039,.176,.105],
-    [.092,.048,.036,.043,.151,.14], [.151,.052,.037,.042,.11,.125],
-    [.194,.013,.014,.019,.075,.091],
-  ], 10);
-  const eyeWhite=patch([[-.026,0],[-.014,.007],[.005,.009],[.022,.004],[.026,-.001],[.009,-.007],[-.012,-.006]],.0015);
+  // One watertight swept fringe gives five broad, asymmetric points. There are
+  // no individual clump outlines or coplanar cards intersecting at the hairline.
+  const fringeShape=new THREE.Shape();
+  fringeShape.moveTo(-.175,.077);
+  fringeShape.quadraticCurveTo(-.173,.145,-.136,.177);
+  fringeShape.quadraticCurveTo(-.06,.221,.037,.207);
+  fringeShape.quadraticCurveTo(.141,.191,.177,.101);
+  fringeShape.quadraticCurveTo(.188,.029,.165,-.025);
+  fringeShape.quadraticCurveTo(.153,-.036,.151,-.008);
+  fringeShape.quadraticCurveTo(.149,.043,.148,.091);
+  fringeShape.quadraticCurveTo(.139,.05,.119,.029);
+  fringeShape.quadraticCurveTo(.111,.023,.112,.038);
+  fringeShape.quadraticCurveTo(.113,.066,.103,.097);
+  fringeShape.quadraticCurveTo(.087,.077,.074,.069);
+  fringeShape.quadraticCurveTo(.065,.063,.063,.075);
+  fringeShape.quadraticCurveTo(.06,.09,.05,.105);
+  fringeShape.quadraticCurveTo(.043,.061,.022,.041);
+  fringeShape.quadraticCurveTo(.015,.034,.013,.048);
+  fringeShape.quadraticCurveTo(.008,.08,-.008,.104);
+  fringeShape.quadraticCurveTo(-.028,.078,-.05,.065);
+  fringeShape.quadraticCurveTo(-.058,.059,-.057,.072);
+  fringeShape.quadraticCurveTo(-.058,.088,-.075,.106);
+  fringeShape.quadraticCurveTo(-.099,.052,-.124,.028);
+  fringeShape.quadraticCurveTo(-.134,.021,-.133,.039);
+  fringeShape.quadraticCurveTo(-.148,.022,-.162,-.013);
+  fringeShape.quadraticCurveTo(-.17,-.026,-.176,-.006);
+  fringeShape.quadraticCurveTo(-.183,.035,-.175,.077);
+  fringeShape.closePath();
+  const fringeSource=new THREE.ExtrudeGeometry(fringeShape,{depth:.044,bevelEnabled:false,steps:1,curveSegments:4});
+  fringeSource.translate(0,0,-.022);
+  const fringe=subdivideClosedSurface(fringeSource);
+  const fringeVertices=fringe.attributes.position;
+  for(let i=0;i<fringeVertices.count;i++) {
+    const x=fringeVertices.getX(i),y=fringeVertices.getY(i);
+    const thickness=.34+.66*THREE.MathUtils.smoothstep(y,.025,.11);
+    const temple=THREE.MathUtils.smoothstep(Math.abs(x),.13,.18)*.022;
+    // Keep the painted front contour while thinning the underside at each tip.
+    fringeVertices.setZ(i,fringeVertices.getZ(i)*thickness+.022*(1-thickness)
+      +.158-x*x*1.8-Math.max(0,y-.13)*.42-temple);
+  }
+  fringe.computeVertexNormals();
+  const eyeWhite=patch([[-.028,0],[-.015,.008],[.006,.01],[.024,.004],[.028,-.002],[.009,-.008],[-.012,-.007]],.0015);
   const pupil=patch([[-.014,.005],[-.007,.009],[.009,.008],[.015,.002],[.011,-.007],[-.005,-.008],[-.013,-.004]],.0015);
-  const upperLid=patch([[-.027,0],[-.015,.009],[.005,.011],[.023,.005],[.027,-.001],[.021,.002],[.004,.007],[-.014,.006]],.0015);
-  const eyebrow=patch([[-.017,0],[-.006,.004],[.016,.002],[.016,-.001],[-.006,.001]],.0015);
-  const nose = loft([[-.026,.01,.009,.009,0,.005],[-.017,.019,.019,.012,0,.01],[.002,.013,.012,.011],[.026,.006,.004,.007]],8);
+  const upperLid=patch([[-.03,-.001],[-.016,.012],[.006,.014],[.025,.006],[.03,-.003],[.023,.001],[.005,.008],[-.014,.006]],.002);
+  const eyebrow=patch([[-.025,-.002],[-.009,.008],[.019,.005],[.025,-.002],[.008,-.001],[-.009,.003]],.002);
+  const nose = loft([[-.029,.009,.009,.008,0,.004],[-.016,.019,.031,.012,0,.009],[.008,.013,.018,.009],[.048,.007,.005,.008]],8);
   const ear = loft([[-.049,.009,.014],[-.033,.024,.023],[.005,.03,.026],[.04,.021,.021],[.048,.008,.008]],10);
-  const upperArm = loft([[.048,.035,.043],[.022,.09,.088],[-.049,.11,.105],[-.145,.112,.104],[-.231,.106,.099],[-.263,.103,.097]], 12,.8);
+  const upperArm = loft([[.043,.028,.035],[.013,.073,.077],[-.048,.093,.092],[-.135,.098,.094, .091,0,.009],[-.223,.091,.086,.084,0,.014],[-.263,.087,.082,.08,0,.012]],12);
   const lowerArm = loft([[.025,.069,.067],[-.04,.073,.066],[-.12,.061,.058],[-.231,.048,.046]], 12);
-  const rolledSleeve = loft([[.026,.103,.097],[-.054,.11,.10],[-.097,.107,.097]],12,.8);
-  const sleeveRoll = loft([[-.075,.112,.104],[-.105,.111,.102]],12,.8);
-  const longSleeve = loft([[.026,.105,.098],[-.065,.112,.101],[-.15,.101,.092],[-.184,.094,.084]],12,.8);
-  const jacketCuff = loft([[-.16,.104,.096],[-.191,.102,.093]],12,.8);
+  const rolledSleeve = loft([[.026,.088,.083,.082,0,.012],[-.046,.095,.09,.087,0,.018],[-.104,.09,.085,.083,0,.018]],12);
+  const sleeveRoll = loft([[-.079,.095,.091,.089,0,.018],[-.112,.093,.088,.086,0,.018]],12);
+  const longSleeve = loft([[.026,.088,.084,.082,0,.012],[-.065,.096,.091,.087,0,.018],[-.15,.088,.082,.081,0,.02],[-.184,.079,.074,.074,0,.018]],12);
+  const jacketCuff = loft([[-.16,.09,.085,.083,0,.02],[-.192,.085,.08,.078,0,.018]],12);
   const hand = loft([[.018,.044,.027,.029],[-.037,.052,.032,.032],[-.083,.047,.03,.031,0,.006],[-.111,.032,.019,.02,.002,.013],[-.12,.009,.009,.01,.002,.015]],12);
   const thumb = loft([[.015,.019,.019],[-.027,.022,.02],[-.061,.016,.017],[-.075,.009,.009]],8);
-  const thigh = loft([[.026,.132,.144],[-.075,.145,.153],[-.20,.141,.147],[-.315,.132,.135],[-.405,.124,.124]],12,.8);
-  const shin = loft([[.025,.125,.126],[-.05,.126,.125],[-.12,.112,.111],[-.143,.103,.10]],12,.8);
-  const trouserCuff = loft([[-.126,.108,.106],[-.157,.107,.103]],12,.8);
+  const thigh = loft([[.026,.118,.13],[-.075,.127,.14],[-.19,.122,.134],[-.29,.124,.142,.127,0,.006],[-.367,.119,.132,.116,0,.009],[-.405,.106,.115,.109]],12);
+  const shin = loft([[.025,.109,.119,.111],[-.039,.117,.127,.112,0,.008],[-.103,.099,.102,.096,0,.006],[-.146,.09,.091,.088]],12);
+  const trouserCuff = loft([[-.128,.095,.097,.093],[-.159,.092,.093,.09]],12);
   const ankle = loft([[-.13,.074,.072],[-.23,.065,.066],[-.30,.059,.061],[-.376,.053,.055]],12);
   const sock = loft([[-.235,.068,.069],[-.315,.062,.064],[-.379,.056,.059]],12);
   const shoe = loft([
@@ -181,14 +297,13 @@ export function makeCast() {
   const legLines = strokes([
     [-.082,-.317,.108],[-.022,-.337,.136],[-.022,-.337,.136],[.056,-.327,.122],
   ]);
-  const collar = patch([[-.11,.012],[-.081,-.054],[.004,-.019],[.082,-.054],[.11,.012],[.05,.034],[-.052,.034]], .013);
   // This folded collar follows the neck-to-chest slope. Its inner edge meets
   // the neck, and the raised central fold gives a small thickness from the side.
   const lapelContour=[
-    [.045,1.548,.054],[.113,1.511,.115],[.087,1.438,.155],
-    [.014,1.482,.135],[.031,1.526,.101],
+    [.038,1.533,.054],[.109,1.48,.105],[.088,1.395,.142],
+    [.018,1.46,.13],[.027,1.51,.091],
   ];
-  const lapelPoints=[...lapelContour,[.066,1.493,.140]];
+  const lapelPoints=[...lapelContour,[.065,1.463,.135]];
   const lapelPosition=[...lapelPoints.flat(),...lapelPoints.flatMap(([x,y,z])=>[x,y-.001,z-.006])];
   const lapelIndices=[];
   for(let i=0;i<5;i++) {
@@ -232,6 +347,22 @@ export function makeCast() {
   function smallBox(parent,color,size,position,outlined = false) {
     return piece(parent, box, color, position, size, outlined);
   }
+  function faceMark(parent,geometry,color,centerX,centerY,gap,mirror=1) {
+    const fitted=geometry.clone(), points=fitted.attributes.position;
+    for(let i=0;i<points.count;i++) {
+      const x=centerX+points.getX(i)*mirror,y=centerY+points.getY(i);
+      let row=0;
+      while(row<7&&faceVertices.getY((row+1)*12)<y) row++;
+      const a=row*12,b=(row+1)*12;
+      const t=THREE.MathUtils.clamp((y-faceVertices.getY(a))/(faceVertices.getY(b)-faceVertices.getY(a)),0,1);
+      const width=THREE.MathUtils.lerp(faceVertices.getX(a+3),faceVertices.getX(b+3),t);
+      const front=THREE.MathUtils.lerp(faceVertices.getZ(a),faceVertices.getZ(b),t);
+      const cheek=THREE.MathUtils.clamp((Math.abs(x)-width*.5)/(width*(Math.sqrt(3)/2-.5)),0,1);
+      points.setXYZ(i,x,y,front*(1-cheek*.5)+gap+points.getZ(i));
+    }
+    fitted.computeVertexNormals();
+    return piece(parent,fitted,color);
+  }
 
   return function character({ coat, hat, pants, skin, accessory, scale = 1, variant = '' }) {
     const postie = accessory === 'mail';
@@ -245,39 +376,35 @@ export function makeCast() {
     root.name = postie ? 'little-postie' : 'neighbour-' + variant;
     body.name = 'body-pivot'; head.name = 'head';
     root.scale.setScalar(scale);
-    root.add(body); body.add(head); head.position.y = 1.8;
+    root.add(body); body.add(head); head.position.y = 1.725;
+    head.scale.setScalar(.89);
     const contact = piece(root, shadow, contactMaterial, [0,.015,0], [.28,.20,1]);
     contact.rotation.x = -Math.PI / 2;
     contact.castShadow = false;
     piece(body, jacket, coatMaterial, [0,0,0], [1,1,1], true).name = 'jacket';
+    piece(body,undershirt,cream);
     piece(body, hips, pantsMaterial, [0,0,0], [1,1,1], true);
     piece(body, neck, skinMaterial);
-    const baseCollar=piece(body, collar, cream, [0,1.519,.102], [1,1,1], true);
-    baseCollar.rotation.x = -.50;
-    baseCollar.visible=!postie;
-    line(body, shirtLines);
+    if(!postie) for(const side of [-1,1]) {
+      piece(body,overshirtLapel,cream,[0,0,0],[side,1,1],true);
+    }
     piece(head, face, skinMaterial, [0,0,0], [1,1,1], true).name = 'face';
-    piece(head, nose, skinMaterial, [0,-.025,.156], [.78,.85,.65]);
+    piece(head, nose, skinMaterial, [0,-.024,.146], [.78,.9,.95]);
     for (const side of [-1,1]) {
-      const e = piece(head, ear, skinMaterial, [side*.183,-.038,.012], [.83,.86,.9], true);
+      const e = piece(head, ear, skinMaterial, [side*.168,-.038,.012], [.76,.82,.85], true);
       e.rotation.y = side*.17;
-      const innerEar=piece(head,ear,earMaterial,[side*.197,-.035,.024],[.36,.49,.31]);
+      const innerEar=piece(head,ear,earMaterial,[side*.181,-.035,.024],[.33,.46,.29]);
       innerEar.rotation.y=side*.36;
-      const eyeGroup = new THREE.Group();
-      eyeGroup.position.set(side*.075,.009,.152);
-      eyeGroup.rotation.y = side*.40;
-      head.add(eyeGroup);
-      piece(eyeGroup,eyeWhite,0xe7ddd6,[0,0,.002]);
-      piece(eyeGroup,pupil,ink,[side*.001,0,.004]);
-      piece(eyeGroup,upperLid,ink,[0,0,.005]);
-      piece(eyeGroup,eyebrow,hairMaterial,[0,.035,.001]);
+      faceMark(head,eyeWhite,0xe7ddd6,side*.064,.008,.001);
+      faceMark(head,pupil,ink,side*.065,.008,.0027);
+      faceMark(head,upperLid,ink,side*.064,.008,.0047);
+      faceMark(head,eyebrow,hairMaterial,side*.064,.043,.0012,side);
     }
     line(head, strokes([
-      [-.018,-.112,.15],[.014,-.113,.15],
+      [-.019,-.107,.133],[.015,-.109,.133],
     ]));
     piece(head, hairCap, hairMaterial, [0,0,0], [1,1,1], true);
-    piece(head, fringeLeft, hairMaterial);
-    piece(head, fringeRight, hairMaterial);
+    piece(head,fringe,hairMaterial).name='hair-fringe';
 
     const hatGroup = new THREE.Group(), tiedHair = new THREE.Group();
     head.add(hatGroup,tiedHair);
@@ -308,37 +435,47 @@ export function makeCast() {
         const whisker = piece(head,sphere,cream,[side*.029,-.085,.158],[.033,.014,.014]);
         whisker.rotation.z = -side*.18;
       }
-      smallBox(body,0xc3a35c,[.083,.104,.018],[-.12,1.335,.182]);
-      smallBox(body,ink,[.008,.044,.008],[-.14,1.401,.17]);
+      smallBox(body,0xc3a35c,[.083,.104,.014],[-.12,1.335,.137]).rotation.y=-.5;
+      smallBox(body,ink,[.008,.044,.008],[-.14,1.401,.126]);
     }
     if (variant === 'tram') {
-      smallBox(body,0xe9ce85,[.076,.035,.012],[-.12,1.355,.182]);
-      for (const y of [1.12,1.225,1.33]) piece(body,sphere,cream,[0,y,.184],[.008,.008,.004]);
+      smallBox(body,0xe9ce85,[.076,.035,.012],[-.12,1.355,.137]).rotation.y=-.5;
+      for (const [y,z] of [[1.12,.154],[1.225,.156],[1.33,.152]]) piece(body,sphere,cream,[.028,y,z],[.008,.008,.004]);
     }
     if (variant === 'market') {
       const apron = patch([[-.14,.25],[.14,.25],[.173,-.25],[-.174,-.25]],.011);
-      piece(body,apron,0xe6d8b8,[0,1.105,.19],[1.08,1,1],true);
+      const apronVertices=apron.attributes.position;
+      for(let i=0;i<apronVertices.count;i++) apronVertices.setZ(i,apronVertices.getZ(i)-apronVertices.getX(i)**2*1.7);
+      apron.computeVertexNormals();
+      piece(body,apron,0xe6d8b8,[0,1.105,.157],[1,1,1],true);
       for(const side of [-1,1]) {
-        const strap=smallBox(body,cream,[.022,.25,.012],[side*.115,1.403,.169]);
-        strap.rotation.z = -side*.18;
+        piece(body,ribbon([[side*.115,1.49,.079],[side*.115,1.43,.125],[side*.115,1.355,.138]],.022),cream);
       }
-      smallBox(body,0xc99275,[.17,.085,.012],[0,1.06,.2]);
+      smallBox(body,0xc99275,[.17,.085,.012],[0,1.06,.168]);
     }
     if (variant === 'lighthouse') {
-      for(let band=0;band<3;band++) smallBox(body,cream,[.30,.019,.009],[0,1.17+band*.07,.185]);
+      const stripe=patch([[-.15,-.009],[.15,-.009],[.15,.009],[-.15,.009]],.006);
+      const stripeVertices=stripe.attributes.position;
+      for(let i=0;i<stripeVertices.count;i++) stripeVertices.setZ(i,stripeVertices.getZ(i)-stripeVertices.getX(i)**2*1.5);
+      stripe.computeVertexNormals();
+      for(let band=0;band<3;band++) piece(body,stripe,cream,[0,1.17+band*.07,.157]);
       const neckerchief = patch([[-.09,.02],[0,-.14],[.09,.02],[0,-.018]],.012);
-      piece(body,neckerchief,0x365a6d,[0,1.51,.144]);
+      const scarfVertices=neckerchief.attributes.position;
+      for(let i=0;i<scarfVertices.count;i++) scarfVertices.setZ(i,scarfVertices.getZ(i)+.08-scarfVertices.getY(i)*.5);
+      neckerchief.computeVertexNormals();
+      piece(body,neckerchief,0x365a6d,[0,1.51,0]);
     }
     const baggage = new THREE.Group();
+    baggage.scale.set(.9,1,.94);
     body.add(baggage);
     if (postie || variant === 'peak') {
       // A small hip satchel leaves the shoulders and broad back of the coat clear.
       const bagGeometry = loft([[-.174,.102,.057],[-.143,.139,.072],[.112,.14,.071],[.163,.115,.059]],12,.78);
       piece(baggage,bagGeometry,postie ? 0x8b7159 : 0x637b51,[.309,1.03,-.14],[1,1,1],true);
       const strapMaterial=createToonMaterial({color:postie ? 0x6e6252 : 0x718563,side:THREE.DoubleSide});
-      piece(body,ribbon([[-.17,1.506,-.085],[-.143,1.45,-.143],[-.052,1.34,-.167],[.08,1.22,-.167],[.22,1.11,-.14],[.31,1.06,-.11]],.03),strapMaterial);
-      piece(body,ribbon([[-.17,1.506,.098],[-.14,1.451,.165],[-.052,1.34,.195],[.08,1.22,.195],[.22,1.11,.164],[.29,1.067,.085],[.31,1.06,-.075]],.03),strapMaterial);
-      piece(body,ribbon([[-.17,1.506,-.085],[-.177,1.521,-.035],[-.177,1.521,.033],[-.17,1.506,.098]],.03),strapMaterial);
+      piece(body,ribbon([[-.165,1.466,-.079],[-.122,1.443,-.12],[-.046,1.34,-.149],[.07,1.22,-.147],[.19,1.11,-.105],[.28,1.06,-.11]],.03),strapMaterial);
+      piece(body,ribbon([[-.165,1.466,.084],[-.122,1.443,.127],[-.046,1.34,.155],[.07,1.22,.153],[.19,1.11,.105],[.26,1.067,.065],[.28,1.06,-.075]],.03),strapMaterial);
+      piece(body,ribbon([[-.165,1.466,-.079],[-.165,1.495,-.02],[-.165,1.495,.02],[-.165,1.466,.084]],.03),strapMaterial);
       if(postie) {
         smallBox(baggage,cream,[.10,.066,.009],[.309,1.055,-.216]);
         line(baggage,strokes([[.259,1.083,-.222],[.309,1.053,-.222],[.309,1.053,-.222],[.359,1.083,-.222]]));
@@ -358,37 +495,21 @@ export function makeCast() {
     if(postie) {
       const pocket = patch([[-.052,.041],[.052,.041],[.049,-.032],[0,-.052],[-.049,-.032]],.006);
       const flap = patch([[-.057,.018],[.057,.018],[.049,-.013],[0,-.024],[-.049,-.013]],.006);
-      const chestPatch=piece(topDetails[0],pocket,coatMaterial,[-.139,1.31,.182]);
-      chestPatch.rotation.y=-.19;
-      line(topDetails[0],strokes([[-.188,1.35,.17],[-.09,1.35,.186]]));
-      for(const side of [-1,1]) {
-        piece(topDetails[0],overshirtLapel,coatMaterial,[0,0,0],[side,1,1],true);
-      }
-      const placketColor=new THREE.Color(coat).lerp(new THREE.Color(cream),.12);
-      piece(topDetails[0],ribbon([[0,.932,.182],[0,1.16,.185],[0,1.34,.178],[0,1.46,.143]],.023),createToonMaterial({color:placketColor}));
-      for(const [y,z] of [[1.04,.185],[1.18,.186],[1.32,.181]]) {
-        piece(topDetails[0],sphere,0xb7a07a,[.001,y,z],[.007,.008,.003]);
-      }
-
-      const hem=loft([[.903,.273,.175,.157],[.929,.281,.179,.162]],16,.70);
-      piece(topDetails[1],hem,cream);
-      piece(topDetails[1],ribbon([[0,.932,.183],[0,1.2,.184],[0,1.41,.16],[0,1.50,.117]],.017),cream);
-      piece(topDetails[1],flap,cream,[-.139,1.33,.181]).rotation.y=-.21;
-
-      for(const index of [2,3]) {
+      for(const index of [0,1,2,3]) {
         const details=topDetails[index];
-        piece(details,ribbon([[0,.932,.181],[0,1.2,.184],[0,1.40,.167],[0,1.49,.128]],.023),coatMaterial);
-        for(const y of [1.02,1.16,1.30]) {
-          piece(details,sphere,index===2?0x7e7b6e:cream,[.003,y,.185],[.007,.008,.003]);
-        }
-        const lapel=patch([[.025,.008],[.104,-.006],[.086,-.095],[.004,-.035]],.009);
         for(const side of [-1,1]) {
-          piece(details,lapel,index===2?coatMaterial:cream,[0,1.51,.13],[side,1,1],true).rotation.y=side*.13;
-          const chest=piece(details,pocket,coatMaterial,[side*.139,1.285,.182]);
-          chest.rotation.y=side*.19;
-          piece(details,flap,index===2?coatMaterial:cream,[side*.139,1.326,.182]).rotation.y=side*.19;
+          piece(details,overshirtLapel,cream,[0,0,0],[side,1,1],true);
+          if(index!==1||side===-1) {
+            piece(details,pocket,coatMaterial,[side*.122,1.275,.138]).rotation.y=side*.5;
+            piece(details,flap,index===3?cream:coatMaterial,[side*.122,1.318,.137],[1,1,1],true).rotation.y=side*.5;
+          }
+        }
+        for(const [x,y,z] of [[.027,1.01,.158],[.026,1.16,.154],[.032,1.31,.153]]) {
+          piece(details,sphere,index===2?0xa89c83:cream,[x,y,z],[.008,.009,.004]);
         }
       }
+      const hem=coatShell([[.888,.249,.165,.145,.035],[.914,.261,.166,.151,.027]],20);
+      piece(topDetails[1],hem,cream);
     }
 
     const legs = [], knees = [], feet = [], arms = [], elbows = [];
@@ -396,7 +517,7 @@ export function makeCast() {
       const leg = new THREE.Group(), knee = new THREE.Group(), foot = new THREE.Group();
       leg.name = side < 0 ? 'left-leg' : 'right-leg';
       knee.name = side < 0 ? 'left-knee' : 'right-knee';
-      leg.position.set(side*.142,.91,0);
+      leg.position.set(side*.128,.91,0);
       knee.position.y = -.393;
       foot.position.set(0,-.398,0);
       foot.name = side < 0 ? 'left-foot' : 'right-foot';
@@ -417,7 +538,7 @@ export function makeCast() {
       const arm = new THREE.Group(), elbow = new THREE.Group();
       arm.name = side < 0 ? 'left-arm' : 'right-arm';
       elbow.name = side < 0 ? 'left-elbow' : 'right-elbow';
-      arm.position.set(side*.270,1.435,-.011);
+      arm.position.set(side*.235,1.424,-.011);
       elbow.position.y = -.257;
       body.add(arm); arm.add(elbow);
       piece(arm,upperArm,coatMaterial,[0,0,0],[1,1,1],true);
@@ -477,21 +598,22 @@ export function makeCast() {
         topDetails.forEach((group,index)=>{group.visible=index===outfit.top;});
         sleeveLayers.forEach(layer=>{layer.visible=outfit.top===1||outfit.top===3;});
         rolledLayers.forEach(layer=>{layer.visible=outfit.top===0||outfit.top===2;});
-        baseCollar.visible=outfit.top===1;
       }
       return {...outfit};
     }
-    function pose(step, idle, gesture = 0) {
+    function pose(step, idle, gesture = 0, motion = null) {
       const swing = THREE.MathUtils.clamp(step,-1,1);
-      body.rotation.set(-Math.abs(swing)*.025,swing*.045,swing*.015);
-      head.rotation.set(idle*.22,-swing*.03-idle*.28,idle*.18);
+      const gait = sampleCharacterGait(motion?.phase ?? Math.acos(THREE.MathUtils.clamp(-swing/.59,-1,1)),
+        motion?.strength ?? Math.min(1,Math.abs(swing)/.59));
+      body.rotation.set(gait.body.x,gait.body.y,gait.body.z);
+      head.rotation.set(gait.head.x+idle*.22,gait.head.y-idle*.28,gait.head.z+idle*.18);
       for(let i=0;i<2;i++) {
-        const side=i===0?-1:1, walk=swing*(i===0?1:-1);
-        legs[i].rotation.set(walk*.78-.035,0,side*.014);
-        knees[i].rotation.x=.07+Math.max(0,walk)*.66;
-        feet[i].rotation.x=-(legs[i].rotation.x+knees[i].rotation.x)*.72;
-        arms[i].rotation.set(-walk*.61-(i===0?.11:.04),-side*.035,side*(i===0?.08:.055));
-        elbows[i].rotation.set(-(i===0?.22:.29)-Math.max(0,-walk)*.35,0,0);
+        const limb=gait.legs[i];
+        legs[i].rotation.set(limb.hip,0,limb.roll);
+        knees[i].rotation.x=limb.knee;
+        feet[i].rotation.x=limb.foot;
+        arms[i].rotation.set(limb.arm,limb.armYaw,limb.armRoll);
+        elbows[i].rotation.set(limb.elbow,0,0);
       }
       if(gesture>0) {
         const wave=Math.sin(Math.min(1,gesture)*Math.PI);
@@ -499,8 +621,8 @@ export function makeCast() {
         elbows[1].rotation.x-=wave*.8;
         elbows[1].rotation.z=Math.sin(gesture*Math.PI*7)*wave*.25;
       } else elbows[1].rotation.z=0;
-      baggage.rotation.z=-swing*.035;
-      baggage.rotation.x=Math.abs(swing)*.035;
+      baggage.rotation.z=gait.bag.z;
+      baggage.rotation.x=gait.bag.x;
       // Keep the supporting sole on the curved street's local ground plane.
       // A sine-only hip rotation otherwise lifts both shoes and makes the walk
       // look like a hovering toy, especially with the lower follow camera.
