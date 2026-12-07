@@ -16,7 +16,8 @@ const sites = new Map(HARBOUR_SITES.map((site) => [site.id, site]));
 const docks = new Map(FERRY_DOCKS.map((dock) => [dock.id, dock]));
 const interactionDistance = 2.35;
 const mapVersion = 2;
-const saveKey = 'little-hong-kong:last-ferry:v1';
+const saveKey = 'little-hong-kong:letters:v1';
+const legacySaveKey = 'little-hong-kong:last-ferry:v1';
 let state = readSave() ?? freshState();
 let active = false;
 let failed = false;
@@ -43,7 +44,13 @@ function readSave() {
   const state = freshState();
   try {
     const data = JSON.parse(localStorage.getItem(saveKey));
-    if (!data || typeof data !== 'object') return state;
+    if (!data || typeof data !== 'object') {
+      // A new chapter starts at letter one; the previous chapter remains untouched.
+      const legacy = JSON.parse(localStorage.getItem(legacySaveKey));
+      state.sound = legacy?.sound === true;
+      if (Array.isArray(legacy?.visited)) state.visited = [...new Set(legacy.visited.filter((id) => sites.has(id)))];
+      return state;
+    }
     if (typeof data.run === 'string') state.run = data.run;
     if (Number.isInteger(data.step) && data.step >= 0 && data.step <= stops.length) state.step = data.step;
     if (Array.isArray(data.found)) state.found = [...new Set(data.found.filter((id) => optionalIds.has(id)))];
@@ -177,19 +184,34 @@ function updateFerryButton() {
 function updateLabels() {
   const selected = target();
   const visiting = sites.has(selected?.id);
-  el('start-label').textContent = failed ? '星球未能開啟' : state.started ? '繼續走星球' : '踏上星球';
+  el('start-label').textContent = failed ? '星球未能開啟' : state.started ? '繼續這趟郵路' : '背起郵袋出發';
   el('sound').setAttribute('aria-pressed', String(state.sound));
   el('sound').title = state.sound ? '關閉音效' : '開啟音效';
   el('sound').setAttribute('aria-label', el('sound').title);
-  el('progress').textContent = state.step + ' / ' + stops.length;
+  el('progress').textContent = state.step + ' / ' + stops.length + ' 封';
   el('quest-kind').textContent = pinned ? visiting ? '地標導覽' : '追蹤街坊故事' : selected ? '目前任務' : '旅程完成';
-  el('quest-title').textContent = selected?.name ?? '尾班船回來了';
+  el('quest-title').textContent = selected?.name ?? '晚安，信已送到';
   el('quest-guide').textContent = ferryRide ? '乘天星小輪前往' + docks.get(ferryRide.toId).name + '。'
     : navTarget && navTarget !== selected ? '先去' + navTarget.name + '，乘渡輪到對岸。'
     : visiting ? '跟着光點走，靠近後即可互動。'
     : pinned ? '沿光點去找街坊，或在手記切回主線。'
-    : selected?.guide ?? '港灣的燈已點亮。打開地標圖鑑，再去走走兩岸。';
+    : selected?.guide ?? '六封信都已送到。打開郵袋重讀晚安，或繼續探索兩岸。';
   el('compass').hidden = !selected || Boolean(ferryRide);
+  el('follow-route').hidden = !selected || Boolean(ferryRide);
+  el('mail-progress').replaceChildren(...stops.map((stop, index) => {
+    const stamp = document.createElement('span');
+    stamp.className = 'mail-stamp' + (index < state.step ? ' delivered' : index === state.step ? ' current' : '');
+    stamp.textContent = index < state.step ? '✓' : '✉';
+    stamp.title = stop.name + (index < state.step ? ' · 已送達' : ' · 未送達');
+    stamp.setAttribute('aria-label', stamp.title);
+    return stamp;
+  }));
+}
+
+function updateGuidedWalk(walking) {
+  const control = el('follow-route');
+  control.setAttribute('aria-pressed', String(walking));
+  control.textContent = walking ? '停下來看看' : '沿郵路走';
 }
 
 function sync() {
@@ -201,6 +223,7 @@ function sync() {
   updateFerryButton();
   stick.hidden = !active || panel.open || Boolean(ferryRide);
   if (!active || panel.open) {
+    updateGuidedWalk(false);
     for (const marker of markers.values()) marker.hidden = true;
   }
   runtime?.setMode(panel.open ? 'paused' : active ? 'play' : 'intro');
@@ -231,13 +254,34 @@ function finishStep(place, story) {
   const finished = state.step === stops.length;
   awaitingArrival = finished && place.id === 'lighthouse';
   tone(finished ? [392, 523, 659, 784] : [523, 659, 784]);
-  const next = stops[state.step];
-  openPanel(place.name + ' · ' + story.npc, finished ? '尾班船返到喇' : story.title, [
+  openPanel(place.name + ' · ' + story.npc, finished ? '晚安，信已送到' : story.title, [
+    letterCard(story, place),
     paragraph(story.success),
     paragraph(story.keepsake.icon + '  手記新增　' + story.keepsake.name, 'keepsake'),
   ], [
-    finished ? button('看尾班船靠岸', watchArrival, 'primary') : button('去' + next.name, () => panel.close(), 'primary'),
+    finished ? button('看晚歸的船靠岸', watchArrival, 'primary') : button('送下一封信', () => panel.close(), 'primary'),
     button('翻開手記', showJournal),
+  ]);
+}
+
+function letterCard(story, place) {
+  const card = document.createElement('div');
+  card.className = 'letter-card';
+  const address = document.createElement('span');
+  address.className = 'letter-address';
+  address.textContent = '致 ' + story.npc + ' · ' + place.name;
+  const seal = document.createElement('span');
+  seal.className = 'letter-seal';
+  seal.textContent = '已送達';
+  const title = document.createElement('strong');
+  title.textContent = story.title;
+  card.append(address, title, seal);
+  return card;
+}
+
+function rereadLetter(place, story) {
+  openPanel('郵袋 · 已送達的信', story.title, [letterCard(story, place), paragraph(story.success)], [
+    button('放回郵袋', showJournal, 'primary'), button('繼續走', () => panel.close()),
   ]);
 }
 
@@ -468,17 +512,17 @@ function showJournal() {
   for (const [index, stop] of stops.entries()) {
     const done = index < state.step;
     const story = PLANET_STORY[stop.id];
-    mainList.append(row(done ? story.keepsake.icon : '·', stop.name,
-      small(done ? story.keepsake.name : index === state.step ? '目前任務' : '未走訪')));
+    mainList.append(row(done ? story.keepsake.icon : '✉', stop.name,
+      done ? button('重讀', () => rereadLetter(stop, story)) : small(index === state.step ? '待送達' : '在郵袋裏')));
   }
   for (const place of OPTIONAL_DISCOVERIES) {
     const found = state.found.includes(place.id);
     const accessory = found ? small(place.keepsake.name) : button(pinned === place.id ? '追蹤中' : '追蹤', () => trackPlace(place));
     discoveryList.append(row(found ? place.keepsake.icon : '◇', place.name, accessory));
   }
-  openPanel('回航手記 · ' + state.step + ' / ' + stops.length, '今晚的港島', [mainList, paragraph('街坊故事', 'prompt'), discoveryList], [
+  openPanel('郵路手記 · 已送達 ' + state.step + ' / ' + stops.length + ' 封', '一袋未寄出的晚安', [mainList, paragraph('街角的意外收穫', 'prompt'), discoveryList], [
     button('繼續走', () => panel.close(), 'primary'),
-    ...(state.step === stops.length ? [button('重看尾班船靠岸', watchArrival)] : []),
+    ...(state.step === stops.length ? [button('重看晚歸的船靠岸', watchArrival)] : []),
     ...(pinned ? [button('返回主線', () => { pinned = null; panel.close(); sync(); })] : []),
   ], { focusClose: true });
 }
@@ -489,6 +533,7 @@ function showHelp() {
     paragraph('手機用畫面左下角的搖桿移動，直接拖動畫面轉向。走近人物後，按 E、空格或畫面上的對話鍵。'),
     paragraph('沿着地面的光點，或跟隨左上角的方向箭嘴。開始下一件事前，也可以離開路線發掘街坊故事。'),
     paragraph('點選「地標」查看兩岸景點並請它帶路。跨岸時先走到天星碼頭，按 E 或點乘船按鈕。'),
+    paragraph('按「沿郵路走」可以自動跟着路線步行。按移動鍵、搖桿或「停下來看看」即可停下；到了碼頭仍要親自登船。已送達的信可在手記重讀。'),
   ], [
     button('知道了', () => panel.close(), 'primary'),
     ...(state.started ? [button('重新開始', confirmReset)] : []),
@@ -496,7 +541,7 @@ function showHelp() {
 }
 
 function confirmReset() {
-  openPanel('重新開始', '再走一次港島？', [paragraph('這會清除這趟旅程的任務進度、手記與位置。')], [
+  openPanel('重新開始', '重新送一次晚安？', [paragraph('這會清除這趟郵路的送信進度、手記與位置。')], [
     button('重新開始', () => {
       state = { ...freshState(), run: String(Date.now()) + '-' + Math.random().toString(36).slice(2), sound: state.sound };
       active = false;
@@ -533,6 +578,7 @@ function startWalking() {
 function onFrame(frame) {
   if (!active || panel.open) return;
   lastFrame = frame;
+  updateGuidedWalk(frame.guidedWalk);
   if (frame.ferry) showCrossing(frame.ferry);
   const selected = navigationTarget(target(), frame.position);
   if (selected !== navTarget) {
@@ -622,6 +668,11 @@ el('atlas').addEventListener('click', showAtlas);
 el('journal').addEventListener('click', showJournal);
 el('help').addEventListener('click', showHelp);
 el('recenter').addEventListener('click', () => runtime.resetView());
+el('follow-route').addEventListener('click', () => {
+  const walking = runtime.setGuidedWalk(el('follow-route').getAttribute('aria-pressed') !== 'true');
+  updateGuidedWalk(walking);
+  world.focus({ preventScroll: true });
+});
 el('sound').addEventListener('click', () => {
   state.sound = !state.sound;
   tone([440, 659]);

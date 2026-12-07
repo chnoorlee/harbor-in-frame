@@ -266,12 +266,40 @@ function pier(draw, group, material, central) {
   draw.box(0,.80,-.07,1.62,.12,1.02,central?'#5a7c6b':'#5c7d6d');
   draw.roof(0,.97,-.07,1.66,.28,1.06,central?'#6a8e78':'#789786');
   draw.box(0,.62,.45,1.12,.21,.06,'#dcc59b');
+  // The green-and-cream ticket booth and boarding furniture give the pier a human scale.
+  const kiosk=central?-.98:.98;
+  draw.box(kiosk,.10,-.20,.64,.19,.74,'#9f8d73');
+  draw.box(kiosk,.50,-.20,.57,.70,.66,'#d7c7a3');
+  draw.box(kiosk,.44,.141,.46,.34,.028,'#426b5b');
+  draw.box(kiosk,.68,.145,.39,.16,.035,'#446d70');
+  draw.box(kiosk,.58,.20,.51,.045,.14,'#b89463');
+  draw.box(kiosk,.91,-.20,.69,.11,.79,'#48725e');
+  draw.box(kiosk,.92,.22,.56,.09,.035,'#e0be7d');
+  for(const x of [-.15,0,.15]) draw.box(kiosk+x,.92,.243,.075,.042,.012,'#6b8065');
+  draw.box(kiosk,.31,.163,.19,.14,.019,'#e8d6b3');
+  for(const z of [.84,1.42]) {
+    draw.box(-kiosk*.47,.30,z,.19,.065,.34,'#866f50');
+    draw.box(-kiosk*.47,.19,z,.06,.18,.26,'#537567');
+  }
+  for(const [x,z] of [[-.61,.81],[.61,1.72]]) {
+    const tyre=new THREE.Mesh(new THREE.TorusGeometry(.105,.035,5,10),material('#394d46'));
+    tyre.position.set(x,.13,z);
+    tyre.rotation.y=Math.PI/2;
+    group.add(tyre);
+  }
+  const lifeRing=new THREE.Mesh(new THREE.TorusGeometry(.126,.035,6,12),material('#e7c7a0'));
+  lifeRing.position.set(-kiosk*.64,.60,.252);
+  group.add(lifeRing);
+  draw.box(-kiosk*.64,.73,.256,.052,.066,.07,'#be6d51');
+  draw.box(-kiosk*.64,.47,.256,.052,.066,.07,'#be6d51');
   if(central) {
     draw.box(-.65,1.10,-.24,.34,.38,.34,'#e0cba8');
     draw.roof(-.65,1.40,-.24,.38,.26,.38,'#527969');
     const clock=new THREE.Mesh(new THREE.CircleGeometry(.09,18),material('#dea974'));
     clock.position.set(-.65,1.11,-.063);
     group.add(clock);
+    draw.box(-.65,1.14,-.055,.011,.069,.009,'#3d6354');
+    draw.box(-.626,1.11,-.055,.055,.011,.009,'#3d6354');
   }
 }
 

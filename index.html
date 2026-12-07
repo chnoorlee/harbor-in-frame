@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#101e2e">
-  <meta name="description" content="繞着一顆香港小星球走，跟街坊一起送尾班船回家。">
-  <title>香港小星球 · 最後一班船</title>
+  <meta name="description" content="背起郵袋，沿着香港小星球送回六封舊信。穿過唐樓、聽見叮叮、渡過維港，把未寄出的晚安送到家。">
+  <title>香港小星球 · 未寄出的晚安</title>
 </head>
 <body>
   <main id="stage" data-view="intro">
@@ -23,9 +23,10 @@
     <section id="intro" aria-labelledby="title">
       <div class="eyebrow"><span></span> 一顆可以走一圈的香港</div>
       <h1 id="title">香港<br>小星球</h1>
-      <div class="episode">最後一班船</div>
-      <p>黃昏的維港，尾班船等不到回航訊號。<br>沿着海濱、渡海再上山，把港灣的燈重新點亮。</p>
-      <button id="start" class="primary" type="button" disabled><span id="start-label">正在準備星球</span><span aria-hidden="true">↗</span></button>
+      <div class="episode">未寄出的晚安</div>
+      <p>碼頭的舊郵袋裏，躺着六封未送到的信。<br>穿過唐樓、渡過維港，把街坊的晚安送回家。</p>
+      <div class="intro-postmark" aria-label="六封信，一座城"><span aria-hidden="true">✉</span> 六封信，一座城 <small>LETTERS AFTER DUSK</small></div>
+      <button id="start" class="primary" type="button" disabled><span id="start-label">正在準備星球</span><span aria-hidden="true">✉</span></button>
       <div id="intro-controls"><kbd>WASD</kbd> 移動 <span>·</span> 拖曳轉動星球</div>
       <p id="error" role="alert" hidden>無法開啟 3D 場景。請重新整理，並使用支援 WebGL 2 的瀏覽器。</p>
     </section>
@@ -37,9 +38,11 @@
         <strong id="quest-title"></strong>
         <p id="quest-guide"></p>
         <div id="compass"><span id="arrow" aria-hidden="true">↑</span><span id="distance"></span></div>
+        <button id="follow-route" class="quiet" type="button" aria-pressed="false">沿郵路走</button>
       </div>
       <button id="recenter" class="tool" type="button" title="回到角色的視角" aria-label="回到角色的視角">↺</button>
       <div class="play-controls"><kbd>WASD</kbd> 移動 <span>·</span> <kbd>Shift</kbd> 跑步 <span>·</span> <kbd>E</kbd> 互動</div>
+      <div id="mail-progress" aria-label="送信進度"></div>
     </section>
     <button id="interact" class="primary" type="button" hidden><kbd>E</kbd><span id="interact-label"></span></button>
     <button id="board-ferry" class="quiet" type="button" hidden></button>

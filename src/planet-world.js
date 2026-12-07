@@ -63,7 +63,7 @@ function mound(direction, center, width) {
   return Math.exp(-(1 - direction.dot(center)) / width);
 }
 
-function surfaceRadius(direction) {
+export function surfaceRadius(direction) {
   const inland = THREE.MathUtils.smoothstep(coastDistance(direction), -.012, .085);
   const rolling = .11 * Math.sin(direction.x * 11 + direction.y * 7) * Math.cos(direction.z * 12);
   const hills = 2.35 * mound(direction, peakDirection, .026) + .85 * mound(direction, easternHill, .023)
@@ -73,7 +73,7 @@ function surfaceRadius(direction) {
   return RADIUS + inland * (.26 + rolling + hills);
 }
 
-function canWalk(direction) {
+export function canWalk(direction) {
   const [lon,lat]=coordinates(direction).map(angle=>angle/radians);
   if(Math.abs(lon)>76||Math.abs(lat)>26||coastDistance(direction)>=.009) return true;
   return FERRY_DOCKS.some(dock=>{
@@ -282,19 +282,21 @@ function makeBatch() {
   return {bind,flush};
 }
 
-function plaque(scene,direction,x,y,z,width,height,label,paper='#285b54',lift=0,heading=0) {
+function plaque(scene,direction,x,y,z,width,height,label,paper='#285b54',lift=0,heading=0,{vertical=false,neon=false}={}) {
   const canvas=document.createElement('canvas');
-  canvas.width=320; canvas.height=96;
+  canvas.width=vertical?96:320; canvas.height=vertical?320:96;
   const ctx=canvas.getContext('2d');
   ctx.fillStyle=paper;
-  ctx.fillRect(0,0,320,96);
-  ctx.strokeStyle='#deb477';
-  ctx.lineWidth=2;
-  ctx.strokeRect(6,6,308,84);
-  ctx.fillStyle='#ffe3a9';
-  ctx.font='bold 53px "Microsoft JhengHei", "PingFang TC", sans-serif';
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+  ctx.strokeStyle=neon?'#ffad8d':'#deb477';
+  ctx.lineWidth=neon?4:2;
+  ctx.strokeRect(6,6,canvas.width-12,canvas.height-12);
+  ctx.fillStyle=neon?'#ffcf9c':'#ffe3a9';
+  ctx.font=`bold ${vertical?58:53}px "Microsoft JhengHei", "PingFang TC", sans-serif`;
   ctx.textAlign='center'; ctx.textBaseline='middle';
-  ctx.fillText(label,160,48,300);
+  if(neon) { ctx.shadowColor='#ff895b'; ctx.shadowBlur=9; }
+  if(vertical) [...label].forEach((character,index)=>ctx.fillText(character,48,30+(index+.5)*260/label.length,76));
+  else ctx.fillText(label,160,48,300);
   const tex=new THREE.CanvasTexture(canvas);
   tex.colorSpace=THREE.SRGBColorSpace;
   const mesh=new THREE.Mesh(new THREE.PlaneGeometry(width,height),new THREE.MeshBasicMaterial({map:tex}));
@@ -303,7 +305,7 @@ function plaque(scene,direction,x,y,z,width,height,label,paper='#285b54',lift=0,
   scene.add(mesh);
 }
 
-function house(at,width,depth,levels,palette,{awning=false, balcony=false, roof=false} = {}) {
+function house(at,width,depth,levels,palette,{awning=false, balcony=false, roof=false,shop=false} = {}) {
   const box=(...args)=>at('box',...args);
   const [body,trim,dark,glass]=palette;
   const height=levels*.63+.14;
@@ -314,8 +316,24 @@ function house(at,width,depth,levels,palette,{awning=false, balcony=false, roof=
     at('roof',dark,0,height+.26,0,width+.31,.48,depth+.29);
     box(trim,0,height+.51,0,.73,.08,.12);
   } else {
-    box(dark,width*.12,height+.145,-depth*.08,width*.59,.18,depth*.65);
-    box(trim,width*.12,height+.24,-depth*.08,width*.62,.06,depth*.68);
+    // A parapet, water tank and laundry make the same compact blocks read as tong lau.
+    for(const side of [-1,1]) {
+      box(trim,0,height+.16,side*depth*.48,width,.20,.065,0,true);
+      box(trim,side*width*.48,height+.16,0,.065,.20,depth,0,true);
+    }
+    box(dark,width*.12,height+.16,-depth*.20,width*.40,.22,depth*.38);
+    box(trim,width*.12,height+.29,-depth*.20,width*.44,.05,depth*.42);
+    at('drum','#8f9e91',-width*.27,height+.36,-depth*.20,.34,.39,.34,0,true);
+    at('drum','#c2c7ae',-width*.27,height+.56,-depth*.20,.36,.038,.36,0,true);
+    if(balcony||shop) {
+      for(const x of [-width*.34,width*.34]) box('#64796b',x,height+.50,depth*.25,.027,.67,.027,0,true);
+      box('#c3b996',0,height+.74,depth*.25,width*.70,.014,.014,0,true);
+      for(let i=0;i<3;i++) {
+        const x=(i-1)*width*.20;
+        box(['#c48269','#e0d5ac','#7da99c'][i],x,height+.61,depth*.25,width*.13,.24,.018,0,true);
+        box('#d1bd8f',x,height+.74,depth*.25,.025,.035,.033,0,true);
+      }
+    }
     box('#55705e',-width*.33,height+.16,depth*.28,.21,.16,.24,0,true);
   }
   const cols = Math.max(2,Math.round(width/.45));
@@ -327,7 +345,13 @@ function house(at,width,depth,levels,palette,{awning=false, balcony=false, roof=
       box(trim,x,y,depth*.5+.017,width/cols*.75,.32,.043,0,true);
       box((i+j)%6===1?'#eac589':glass,x,y,depth*.5+.044,width/cols*.56,.235,.015,0,true);
       box(glass,x,y,-depth*.5-.026,width/cols*.60,.235,.029,0,true);
-      if(j>0) box(dark,x,y-.165,depth*.5+.047,width/cols*.75,.055,.09,0,true);
+      if(j>0) {
+        box(dark,x,y-.165,depth*.5+.047,width/cols*.75,.055,.09,0,true);
+        if((i+j)%2===0) {
+          box('#b0af98',x,y-.14,depth*.5+.125,.16,.11,.17,0,true);
+          box('#637970',x,y-.14,depth*.5+.215,.115,.063,.018,0,true);
+        }
+      }
     }
     for(let i=0;i<rows;i++) {
       const z=(i+.5-rows*.5)*depth/rows;
@@ -340,6 +364,17 @@ function house(at,width,depth,levels,palette,{awning=false, balcony=false, roof=
       for(let i=0;i<9;i++) box(trim,(i-4)*width*.107,y-.11,depth*.5+.415,.026,.21,.034,0,true);
     }
   }
+  if(shop) {
+    box(dark,0,.29,depth*.5+.027,width*.85,.52,.07,0,true);
+    for(const x of [-width*.29,width*.29]) {
+      box('#f0c782',x,.31,depth*.5+.074,width*.24,.35,.018,0,true);
+      box(trim,x,.29,depth*.5+.087,.024,.39,.025,0,true);
+    }
+    box('#315f58',0,.28,depth*.5+.078,width*.21,.49,.026,0,true);
+    box('#e6c994',width*.07,.27,depth*.5+.10,.019,.10,.026,0,true);
+    for(const x of [-width*.47,width*.47]) box(trim,x,.34,depth*.5+.17,.095,.68,.25,0,true);
+    box(trim,0,.06,depth*.5+.18,width+.14,.095,.37,0,true);
+  }
   if(awning) {
     const n=Math.ceil(width/.12);
     for(let i=0;i<n;i++) {
@@ -349,6 +384,34 @@ function house(at,width,depth,levels,palette,{awning=false, balcony=false, roof=
       box(color,x,.63,depth*.5+.35,width/n+.009,.13,.047,0,true);
     }
   }
+}
+
+function letterbox(at, color='#326b57') {
+  at('box','#4a6054',0,.045,0,.40,.10,.37,0,true);
+  at('box',color,0,.39,0,.32,.64,.29,0,true);
+  at('roof',color,0,.76,0,.37,.14,.34,0,true);
+  at('box','#183f3b',0,.57,.151,.23,.045,.018,0,true);
+  at('box','#edcf97',0,.36,.155,.18,.14,.020,0,true);
+  at('box','#b28f58',0,.21,.155,.22,.025,.020,0,true);
+}
+
+function teaShop(scene,direction,bind) {
+  const at=bind(direction);
+  house(at,2.44,1.52,2,['#d4b879','#efe0b8','#517465','#3c6663'],{awning:true,balcony:true,shop:true});
+  plaque(scene,direction,0,.85,.95,2.15,.29,'海風茶餐廳','#416c61');
+  plaque(scene,direction,1.25,1.40,.91,.30,1.05,'茶餐廳','#70443e',0,0,{vertical:true,neon:true});
+  // An outdoor red stool, tea cup and pineapple bun remain legible at walking distance.
+  at('drum','#d9bf91',-.70,.47,1.33,.49,.065,.49,0,true);
+  at('drum','#51685b',-.70,.25,1.33,.055,.42,.055,0,true);
+  for(const x of [-1.12,-.29]) {
+    at('drum','#af5e4d',x,.24,1.46,.24,.08,.24,0,true);
+    for(const shift of [-.065,.065]) at('box','#7a6755',x+shift,.12,1.46,.031,.20,.15,0,true);
+  }
+  at('drum','#f4dcb2',-.81,.545,1.34,.075,.10,.075,0,true);
+  at('drum','#a4744f',-.81,.596,1.34,.062,.008,.062,0,true);
+  at('leaf','#dca35c',-.59,.54,1.32,.14,.075,.14,0,true);
+  at('box','#31594f',.74,.29,1.19,.38,.51,.08,-.12,true);
+  plaque(scene,direction,.74,.32,1.245,.30,.35,'奶茶','#31594f');
 }
 
 function ridgeTower(at,scale=1) {
@@ -428,7 +491,20 @@ function populate(scene) {
     const w=1.34+wave(index,11)*.56;
     const d=1.14+wave(index,16)*.57;
     const heading=(lat<0?Math.PI:0)+(wave(index,28)-.5)*.19;
-    house(bind(n,heading),w,d,floors,palettes[index%palettes.length],{awning:floors<4,balcony:index%5===0,roof:floors<3});
+    if(lon===29&&lat===-26) {
+      teaShop(scene,n,bind);
+      continue;
+    }
+    const shop=index%3!==1;
+    house(bind(n,heading),w,d,floors,palettes[index%palettes.length],{awning:shop,balcony:index%3===0,roof:floors<3,shop});
+    if(shop&&index%8===0) {
+      plaque(scene,n,0,.81,d*.5+.39,w*.88,.23,['昌記士多','海記冰室','永安書局'][Math.floor(index/8)%3],'#5c6853',0,heading);
+    }
+    if(index===5||index===25||index===32) {
+      const signColor=index===25?'#315c60':'#78463f';
+      plaque(scene,n,w*.5+.13,1.52,d*.5+.11,.28,1.02,index===25?'涼茶':'押',signColor,0,heading,{vertical:true,neon:true});
+      bind(n,heading)('box','#5c7163',w*.5,1.99,d*.5,.40,.035,.035,0,true);
+    }
     if(index%11===3&&Math.abs(lon)>70) ridgeTower(bind(offset(n,1.45,-.3)),.62);
   }
   for(const [index,stop] of stops.entries()) {
@@ -438,6 +514,7 @@ function populate(scene) {
       if(coastDistance(position)>.023) lamp(bind(position));
     }
     const base=bind(hub,0,.025);
+    letterbox(bind(offset(hub,-.85,-.65)),index===0?'#326b57':'#6b8770');
     base('drum','#978c75',0,.02,0,index===0?1.13:1.35,.065,index===0?1.13:1.35);
     base('drum','#c1aa83',0,.052,0,index===0?1.03:1.23,.042,index===0?1.03:1.23,0,true);
     if(index!==0) {
@@ -449,6 +526,15 @@ function populate(scene) {
   }
 
   const [,tram,blue,market,peak,lighthouse]=stops;
+  const postCounter=bind(oriented(stops[0],-1.38,-1.16));
+  postCounter('box','#80664e',0,.24,0,.86,.46,.49);
+  postCounter('box','#d1ab79',0,.49,0,.94,.07,.57);
+  for(let i=0;i<3;i++) {
+    postCounter('box','#eddbb7',-.23+i*.20,.54+i*.006,0,.17,.023,.12,i*.11,true);
+    postCounter('box','#a36551',-.18+i*.20,.556+i*.006,.018,.030,.006,.035,i*.11,true);
+  }
+  postCounter('box','#537d63',.31,.64,-.13,.21,.27,.22,0,true);
+  plaque(scene,oriented(stops[0],-1.38,-1.16),0,.30,.254,.69,.20,'街坊郵局','#477462');
   for(const {lon,lat,bank} of FERRY_DOCKS) {
     const heading=bank==='island'?Math.PI:0;
     plaque(scene,normalAt(lon,lat),0,.626,.485,1.07,.18,'天星小輪','#45715f',0,heading);
@@ -456,9 +542,19 @@ function populate(scene) {
 
   const station=oriented(tram,1.02,2.47);
   const stand=bind(station);
-  stand('box','#547464',0,1.12,0,1.63,.10,.69);
-  for(const x of [-.67,.67]) stand('box','#698577',x,.54,0,.065,1.06,.069);
-  plaque(scene,station,0,.94,.371,1.45,.26,'電車站');
+  stand('box','#d2bb8f',0,.04,0,1.89,.10,.84);
+  stand('box','#547464',0,1.12,0,1.83,.10,.79);
+  stand('box','#d6c8a0',0,1.20,0,1.92,.07,.85);
+  for(const x of [-.77,.77]) stand('box','#698577',x,.54,0,.065,1.06,.069);
+  stand('box','#688e82',0,.60,-.29,1.45,.69,.035,0,true);
+  for(const x of [-.39,.39]) {
+    stand('box','#a1815b',x,.29,-.07,.58,.07,.25,0,true);
+    stand('box','#426458',x,.16,-.07,.045,.23,.19,0,true);
+  }
+  stand('box','#d4c39b',.79,.68,.33,.28,.47,.049,0,true);
+  for(let i=0;i<4;i++) stand('box','#557666',.79,.82-i*.085,.36,.20,.017,.012,0,true);
+  plaque(scene,station,0,.98,.421,1.38,.22,'叮叮電車');
+  plaque(scene,station,-.82,.76,.43,.22,.30,'西行','#527464');
   for(const shift of [-.26,.26]) {
     const tracks=range(-6.9,6.9,100).map(x=>oriented(tram,x,2.92+shift));
     trail(scene,tracks,.062,'#58645a',.079);
@@ -468,8 +564,14 @@ function populate(scene) {
   }
 
   const blueAnchor=oriented(blue,-2.3,-2.48);
-  house(bind(blueAnchor),2.62,1.74,3,['#477f9d','#add0c2','#376f8a','#224d68'],{awning:true,balcony:true});
-  plaque(scene,blueAnchor,0,.8,.965,1.35,.29,'藍屋','#214f69');
+  house(bind(blueAnchor),2.62,1.74,3,['#477f9d','#add0c2','#376f8a','#224d68'],{awning:true,balcony:true,shop:true});
+  plaque(scene,blueAnchor,0,.81,1.24,1.68,.27,'藍屋生活館','#214f69');
+  const blueDetails=bind(blueAnchor);
+  for(const x of [-1.20,1.20]) {
+    blueDetails('drum','#9b6652',x,.13,1.12,.20,.24,.20,0,true);
+    blueDetails('leaf','#6f9b71',x,.34,1.12,.32,.35,.29,0,true);
+  }
+  blueDetails('box','#d38469',.31,.28,.99,.016,.15,.019,0,true);
 
   for(let i=0;i<6;i++) {
     const anchor=oriented(market,(i-2.5)*1.22,1.93+.65*(i%2));
@@ -482,6 +584,12 @@ function populate(scene) {
     }
     for(let k=0;k<7;k++) stall('box',k%2?tint:'#dfbb82',(k-3)*.16,1.30,0,.16,.063,.88,0,true);
     for(let j=0;j<4;j++) stall('leaf',j%2?'#df9b58':'#a96342',(j-1.5)*.16,.60,.24,.17,.16,.16,0,true);
+    for(const x of [-.42,.42]) {
+      stall('box','#5c6550',x,1.50,0,.023,.37,.023,0,true);
+      stall('drum','#c46b51',x,1.38,.36,.15,.17,.15,0,true);
+      stall('box','#dfb26f',x,1.27,.36,.026,.08,.026,0,true);
+    }
+    if(i===1||i===4) plaque(scene,anchor,0,1.06,.452,.83,.20,i===1?'美姐魚蛋':'街坊鮮果','#845341');
   }
 
   const pavilionSite=HARBOUR_SITES.find(site=>site.id==='peak-pavilion');
@@ -512,6 +620,15 @@ function populate(scene) {
   tower('roof','#9e5947',0,2.61,0,.93,.32,.93);
   tower('drum','#e4b872',0,2.80,0,.084,.13,.084,0,true);
   tower('box','#553e36',0,.43,.48,.25,.53,.058,0,true);
+  tower('box','#dfc8a3',1.09,.36,-.20,.76,.72,.72);
+  tower('roof','#6c876b',1.09,.87,-.20,.94,.36,.91);
+  tower('box','#517564',1.09,.29,.172,.24,.53,.035,0,true);
+  tower('box','#efc789',1.37,.48,.172,.14,.18,.036,0,true);
+  for(const x of [-.51,.51]) {
+    tower('box','#526b5e',x,2.25,.49,.035,.32,.035,0,true);
+  }
+  tower('box','#c9b58b',0,2.37,.49,1.07,.035,.036,0,true);
+  plaque(scene,beacon,1.09,.67,.19,.59,.14,'海角郵亭','#4d6f60');
 
   const ferryToken=normalAt(29,-15);
   const tokenRail=bind(offset(ferryToken,-.72,.18));

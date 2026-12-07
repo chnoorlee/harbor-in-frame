@@ -76,6 +76,9 @@ button:disabled { cursor: wait; opacity: .58; }
 h1, #panel h2 { font-family: "PMingLiU", "Songti TC", "Noto Serif CJK TC", Georgia, serif; font-weight: 850; }
 h1 { font-size: clamp(68px, 9.25vw, 146px); letter-spacing: .025em; line-height: .87; margin: 23px 0 16px; color: #f8efd6; text-shadow: 0 4px 4px #10203255; }
 .episode { font-size: clamp(18px, 2.1vw, 31px); line-height: 1.1; color: #ffc882; letter-spacing: .21em; font-weight: 680; }
+.intro-postmark { display: flex; align-items: center; gap: 9px; margin: -9px 0 24px; color: #bcd2c7; font-size: .85rem; }
+.intro-postmark > span { font-size: 1.3rem; color: var(--accent); }
+.intro-postmark small { font: .64rem ui-monospace, monospace; letter-spacing: .1em; border-left: 1px solid var(--line); padding-left: 9px; }
 #intro p { margin: 23px 0; color: #dddccc; font-size: clamp(.9rem, 1.15vw, 1.07rem); line-height: 1.75; }
 .primary, .choice, .quiet { border-radius: 7px; padding: 10px 15px; min-height: 43px; }
 .primary { display: inline-flex; align-items: center; justify-content: space-between; gap: 15px; color: #173036; background: var(--accent); border: 1px solid #ffdea6; font-weight: 800; box-shadow: 0 3px 0 #a87d50; }
@@ -91,6 +94,16 @@ kbd { display: inline-block; font: 700 .74rem ui-monospace, monospace; backgroun
 #hud { pointer-events: none; position: absolute; inset: 0; z-index: 3; }
 .objective { position: absolute; left: clamp(18px, 3.5vw, 62px); top: max(83px, calc(env(safe-area-inset-top) + 64px)); width: min(288px, 36vw); background: #132938e8; border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 8px; padding: 13px 16px; }
 .objective-top { display: flex; align-items: center; justify-content: space-between; font-size: .75rem; color: var(--wash); padding-bottom: 6px; }
+#follow-route { pointer-events: auto; width: 100%; min-height: 36px; margin-top: 11px; color: var(--accent); background: #22424a; border-color: #ffce8055; font-size: .85rem; }
+#follow-route[aria-pressed="true"] { background: #3c514a; }
+#mail-progress { position: absolute; bottom: var(--safe-bottom); left: 50%; transform: translateX(-50%); display: flex; gap: 7px; }
+.mail-stamp { width: 29px; height: 30px; display: grid; place-items: center; font-size: 1rem; color: #adc7bb; background: #122635c9; border: 1px dashed #adc7bb70; border-radius: 4px; }
+.mail-stamp.current { color: var(--accent); border-color: var(--accent); }
+.mail-stamp.delivered { color: #193b39; background: #d1d9b4; border: 1px solid #ecedcf; }
+.letter-card { position: relative; display: grid; gap: 14px; padding: 21px 18px; margin: 18px 0; border: 1px solid #d9bc8c; border-radius: 4px; background: repeating-linear-gradient(0deg, transparent 0 26px, #baa37818 27px 28px), #efe4c9; color: #34524d; }
+.letter-address { font-size: .83rem; letter-spacing: .07em; padding-right: 58px; }
+.letter-card strong { font-family: "PMingLiU", "Songti TC", serif; font-size: 1.3rem; }
+.letter-seal { position: absolute; right: 13px; top: 12px; width: 50px; height: 50px; display: grid; place-items: center; border: 2px solid #a25c4e; outline: 1px solid #a25c4e; outline-offset: -6px; border-radius: 50%; color: #a25c4e; font-size: .7rem; transform: rotate(-15deg); }
 #progress { color: var(--accent); white-space: nowrap; }
 #quest-title { display: block; font-size: clamp(1.06rem, 2vw, 1.4rem); }
 #quest-guide { margin: 7px 0 0; color: #d3ded4; line-height: 1.47; font-size: .83rem; }
@@ -164,6 +177,8 @@ kbd { display: inline-block; font: 700 .74rem ui-monospace, monospace; backgroun
   h1 br { display: none; }
   .episode { font-size: clamp(1rem, 4.6vw, 1.5rem); }
   #intro p { margin: 10px 0 12px; font-size: .78rem; line-height: 1.45; }
+  .intro-postmark { margin: 4px 0 12px; font-size: .74rem; }
+  .intro-postmark small { font-size: .57rem; }
   #start { min-height: 38px; min-width: 155px; padding: 6px 9px; font-size: .81rem; }
   #masthead { right: 15px; bottom: var(--safe-bottom); font-size: .63rem; }
   #masthead small { display: none; }
@@ -171,6 +186,9 @@ kbd { display: inline-block; font: 700 .74rem ui-monospace, monospace; backgroun
   .objective-top { padding-bottom: 3px; }
   #quest-guide { margin-top: 3px; }
   #compass { margin-top: 5px; }
+  #follow-route { width: auto; padding: 6px 10px; margin-top: 6px; min-height: 36px; }
+  #mail-progress { bottom: calc(var(--safe-bottom) + 6px); gap: 4px; }
+  .mail-stamp { width: 23px; height: 25px; font-size: .85rem; }
   #interact { left: auto; right: 14px; bottom: calc(var(--safe-bottom) + 55px); transform: none; }
   #board-ferry { left: auto; right: 14px; bottom: calc(var(--safe-bottom) + 109px); transform: none; }
   #recenter { right: 14px; }
@@ -181,6 +199,7 @@ kbd { display: inline-block; font: 700 .74rem ui-monospace, monospace; backgroun
   h1 { font-size: clamp(49px, 10vh, 65px); margin: 12px 0 8px; }
   #intro p { margin: 9px 0 11px; }
   #intro-controls { display: none; }
+  .intro-postmark { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; }

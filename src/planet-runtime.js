@@ -68,7 +68,15 @@ function makeCast() {
       piece(body, round, ink, [0.024, 0.034, 0.025], [side * 0.102, 1.64, 0.251]);
     }
 
-    if (accessory === 'camera') {
+    if (accessory === 'mail') {
+      const strap = piece(body, cube, 0x805633, [0.065, 0.72, 0.04], [0, 1.15, 0.26]);
+      strap.rotation.z = -0.59;
+      piece(body, cube, 0x99653e, [0.38, 0.33, 0.19], [0.31, 0.88, 0.08]);
+      piece(body, cube, cream, [0.26, 0.16, 0.025], [0.31, 0.98, 0.184]);
+      const fold = piece(body, cube, 0xc94c43, [0.09, 0.06, 0.027], [0.31, 0.98, 0.20]);
+      fold.rotation.z = Math.PI / 4;
+      piece(body, cube, cream, [0.1, 0.06, 0.045], [0, 1.81, 0.265]);
+    } else if (accessory === 'camera') {
       const strap = piece(body, cube, ink, [0.052, 0.47, 0.04], [0.015, 1.17, 0.252]);
       strap.rotation.z = -0.52;
       piece(body, cube, ink, [0.28, 0.19, 0.13], [0.09, 0.97, 0.29]);
@@ -120,7 +128,7 @@ export function createPlanetRuntime({ canvas, onFrame, onInteract, onFerryArriva
   const nothing = () => {};
   const noRuntime = {
     setMode: nothing, setPosition: nothing, setJoystick: nothing,
-    resetView: nothing, setTarget: nothing, setFlags: nothing, showArrival: nothing, startFerry: () => false,
+    resetView: nothing, setTarget: nothing, setFlags: nothing, showArrival: nothing, startFerry: () => false, setGuidedWalk: () => false,
   };
   let renderer, world;
   const scene = new THREE.Scene();
@@ -159,7 +167,7 @@ export function createPlanetRuntime({ canvas, onFrame, onInteract, onFerryArriva
 
   const makeCharacter = makeCast();
   const hero = makeCharacter({
-    coat: 0xf0bd58, hat: 0xc94c43, pants: 0x286b66, skin: 0xdda57b, accessory: 'camera', scale: 0.98,
+    coat: 0xf0bd58, hat: 0xc94c43, pants: 0x286b66, skin: 0xdda57b, accessory: 'mail', scale: 0.98,
   });
   scene.add(hero.root);
 
@@ -206,6 +214,8 @@ export function createPlanetRuntime({ canvas, onFrame, onInteract, onFerryArriva
   let lastBlockedRefresh = -Infinity;
   let guideRoute = [];
   let flags = {};
+  let guidedWalk = false;
+  let blockedSeconds = 0;
 
   poseMatrix.lookAt(INTRO_NORMAL, ORIGIN, NORTH).multiply(INTRO_ROLL);
   camera.quaternion.setFromRotationMatrix(poseMatrix);
@@ -233,6 +243,7 @@ export function createPlanetRuntime({ canvas, onFrame, onInteract, onFerryArriva
   function clearInput() {
     keys.clear();
     joystick.set(0, 0);
+    guidedWalk = false;
     releaseDrag();
   }
 
@@ -250,6 +261,7 @@ export function createPlanetRuntime({ canvas, onFrame, onInteract, onFerryArriva
     temp.fromArray(position);
     if (temp.lengthSq() < 0.01) return;
     ferry = null;
+    guidedWalk = false;
     routeTarget = null;
     normal.copy(temp).normalize();
     localNorth(normal, forward);
@@ -259,7 +271,7 @@ export function createPlanetRuntime({ canvas, onFrame, onInteract, onFerryArriva
   function setJoystick(x, y) {
     if (mode !== 'play' || ferry || !Number.isFinite(x) || !Number.isFinite(y)) return;
     joystick.set(x, y).clampLength(0, 1);
-    if (joystick.lengthSq() > 0.01) arrivalStart = null;
+    if (joystick.lengthSq() > 0.01) { arrivalStart = null; guidedWalk = false; }
   }
 
   function resetView() {
@@ -270,7 +282,16 @@ export function createPlanetRuntime({ canvas, onFrame, onInteract, onFerryArriva
   }
 
   function setTarget(id) {
-    target = stopLocations.find((stop) => stop.id === id) ?? null;
+    const nextTarget = stopLocations.find((stop) => stop.id === id) ?? null;
+    if (target !== nextTarget) guidedWalk = false;
+    target = nextTarget;
+  }
+
+  function setGuidedWalk(enabled) {
+    guidedWalk = Boolean(enabled && target && mode === 'play' && !ferry);
+    blockedSeconds = 0;
+    arrivalStart = null;
+    return guidedWalk;
   }
 
   function setFlags(nextFlags) {
@@ -310,6 +331,7 @@ export function createPlanetRuntime({ canvas, onFrame, onInteract, onFerryArriva
       event.preventDefault();
       if (ferry) return;
       arrivalStart = null;
+      guidedWalk = false;
       keys.add(code);
       if (element !== canvas) canvas.focus({ preventScroll: true });
     }
@@ -385,11 +407,31 @@ export function createPlanetRuntime({ canvas, onFrame, onInteract, onFerryArriva
     const up = keys.has('KeyW') || keys.has('ArrowUp');
     const running = keys.has('ShiftLeft') || keys.has('ShiftRight');
     move.set(Number(right) - Number(left) + joystick.x, Number(up) - Number(down) - joystick.y).clampLength(0, 1);
-    const speed = move.length() * (running ? RUN_SPEED : WALK_SPEED);
+    if (guidedWalk && target) {
+      const remaining = Math.acos(clamp(normal.dot(target.radial), -1, 1)) * RADIUS;
+      if (remaining < 1.0) {
+        guidedWalk = false;
+        return 0;
+      }
+      if (target !== routeTarget || !guideRoute.length) {
+        guideRoute = findHarbourRoute(normal, target.radial, canWalk);
+        routeTarget = target;
+        routeOrigin.copy(normal);
+      }
+      while (guideRoute.length > 1 && normal.distanceTo(guideRoute[0]) * RADIUS < 0.35) guideRoute.shift();
+      tangent.copy(guideRoute[0]).addScaledVector(normal, -normal.dot(guideRoute[0])).normalize();
+      sideways.crossVectors(forward, normal).normalize();
+      move.set(tangent.dot(sideways), tangent.dot(forward)).normalize();
+    }
+    const speed = move.length() * (guidedWalk ? 4.6 : running ? RUN_SPEED : WALK_SPEED);
     if (speed < 0.001) return 0;
     sideways.crossVectors(forward, normal).normalize();
     const leavingWater = !canWalk(normal);
-    if (walkAlong(move.x, move.y, speed, delta, leavingWater)) return speed;
+    if (walkAlong(move.x, move.y, speed, delta, leavingWater)) { blockedSeconds = 0; return speed; }
+    if (guidedWalk) {
+      blockedSeconds += delta;
+      if (blockedSeconds > 1.2) guidedWalk = false;
+    }
     if (target && time - lastBlockedRefresh >= 0.13) {
       routeTarget = null;
       lastBlockedRefresh = time;
@@ -463,7 +505,7 @@ export function createPlanetRuntime({ canvas, onFrame, onInteract, onFerryArriva
     } else {
       lookFrom.copy(normal).multiplyScalar(Math.cos(pitch)).addScaledVector(forward, -Math.sin(pitch));
       poseMatrix.lookAt(lookFrom, ORIGIN, normal);
-      aimTarget.copy(normal).multiplyScalar(RADIUS * lerp(0.23, 0.34, ferryBlend));
+      aimTarget.copy(normal).multiplyScalar(RADIUS * lerp(0.72, 0.52, ferryBlend));
     }
 
     desiredOrbit.setFromRotationMatrix(poseMatrix);
@@ -475,7 +517,7 @@ export function createPlanetRuntime({ canvas, onFrame, onInteract, onFerryArriva
     const aspect = Math.max(0.1, viewport.width / Math.max(1, viewport.height));
     const wide = clamp((viewport.width - 680) / 400, 0, 1) * clamp((aspect - 0.92) / 0.48, 0, 1);
     const introHeight = Math.max(49, 48 / aspect);
-    const playHeight = Math.max(44, 40 / aspect) * lerp(1, 0.93, ferryBlend) / currentZoom;
+    const playHeight = Math.max(34, 30 / aspect) * lerp(1, 1.12, ferryBlend) / currentZoom;
     const scenicHeight = Math.max(48, 44 / aspect);
     const height = lerp(introHeight, lerp(playHeight, scenicHeight, arrivalBlend), playBlend);
     const width = height * aspect;
@@ -565,6 +607,7 @@ export function createPlanetRuntime({ canvas, onFrame, onInteract, onFerryArriva
         position: (ferry?.voyage.departure ?? normal).toArray(),
         waypoints: frameWaypoints(),
         arrival: arrivalStart !== null,
+        guidedWalk,
         ferry: ferry ? { fromId: ferry.fromId, toId: ferry.toId, progress: ferry.progress } : null,
         ...guidance,
       });
@@ -580,5 +623,5 @@ export function createPlanetRuntime({ canvas, onFrame, onInteract, onFerryArriva
     }
   });
 
-  return { setMode, setPosition, setJoystick, resetView, setTarget, setFlags, showArrival, startFerry };
+  return { setMode, setPosition, setJoystick, resetView, setTarget, setFlags, showArrival, startFerry, setGuidedWalk };
 }

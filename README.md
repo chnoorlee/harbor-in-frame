@@ -1,39 +1,87 @@
-# 香港小星球 · 最後一班船
+# 香港小星球 · 未寄出的晚安
 
-一款球面探索遊戲。角色沿着同一顆三維小星球的表面行走，經過中環碼頭、電車街和灣仔藍屋，乘天星小輪到尖沙咀，再走過街市、山頂和燈塔。黃昏的尾班渡輪等不到回航訊號，你要找街坊合力把它帶回港。
+一款可以繞着球面散步的香港故事遊戲。舊郵袋的夾層裏，藏着六封去年暴雨退回的信。你把這些心意送回城市：從中環碼頭出發，經過叮叮電車和灣仔藍屋，搭天星小輪渡海，走進夜市，再登上山頂、前往海角燈塔。街坊逐站回覆一句晚安，最後用廣播、車鈴與燈光約大家在碼頭重聚。
 
-## 線上遊玩
+保留原作的深藍夜空、暖色窗燈、微縮模型和球面行走，重新製作香港街坊建築細節與整段故事。唐樓露台、茶餐廳招牌、屋頂水箱和晾衣、電車站、渡輪碼頭，共同構成這座可以慢慢逛的小城。
 
-[https://chnoorlee.github.io/harbor-in-frame/](https://chnoorlee.github.io/harbor-in-frame/)
+## 遊玩
 
-## 本機遊玩
+[在 GitHub Pages 開啟遊戲](https://chnoorlee.github.io/harbor-in-frame/)
 
-雙擊 `dist/香港小星球.html` 可離線遊玩。瀏覽器需要支援 WebGL 2。手記及位置保存在目前的瀏覽器。
+亦可下載 `dist/香港小星球.html`，雙擊後在支援 WebGL 2 的瀏覽器離線遊玩。所有遊戲模型由程式生成；單一 HTML 內含程式與樣式，開啟時不需要下載外部模型、字體或音效。字體使用系統字體。
 
 | 動作 | 桌面操作 |
 | --- | --- |
 | 沿星球表面移動 | `WASD` 或方向鍵 |
 | 快跑 | 按住 `Shift` |
-| 找街坊或查看物件 | 靠近後按 `E` 或空白鍵 |
-| 乘天星小輪 | 到中環或尖沙咀天星碼頭後按 `E` 或空白鍵 |
-| 調整視角 | 拖曳轉動，滾輪縮放，點選右下角按鈕復位 |
+| 找街坊、查看物件 | 靠近後按 `E` 或空白鍵 |
+| 渡海 | 到天星碼頭後按 `E` 或點乘船按鈕 |
+| 調整視角 | 拖曳畫面；滾輪縮放 |
+| 視角復位 | 右下角復位按鈕 |
 
-觸屏可用左下角搖桿、拖曳視角和畫面上的互動按鈕。左上角顯示任務方向，場景內的光點也會指路。六個主線事件外，手記可以追蹤三個街坊支線。
+手機使用左下角搖桿移動，拖曳畫面調整視角，點畫面上的按鈕互動。音效可在右上角開關。
 
-點「地標」打開圖鑑，選地區及景點後按「帶路」。目的地在對岸時，指引會帶你到本岸的天星碼頭，上岸後再指向景點。兩岸海濱及盧吉道、夏力道環山徑都可以沿球面步行，地標到訪記錄會隨手記保存在同一個瀏覽器。舊版存檔保留任務、收藏及聲音設定，首次開啟改版時由最近完成的主線站出發。
+左上角顯示目前目的地與方向，地面光點繞過維港水道。按「沿郵路走」會自動循路步行，在目的地附近停下；按移動鍵、搖桿或「停下來看看」可隨時改為自行探索。需要渡海時，指引會先帶你到本岸碼頭，由你按鍵登船；上岸後再指向目的地。
 
-開發時執行 `npm install` 和 `npm run dev`，預設在 [4173 連接埠](http://127.0.0.1:4173) 提供遊戲。`npm run build` 輸出網站和單一 HTML。
+六站主線以外還有三個街坊故事，以及兩岸地標圖鑑。畫面下方的六枚郵戳記錄送達進度；已送達的信可在手記按「重讀」翻閱。完成主線後可以繼續探索，或在手記重看結局。
 
-## 參考原始碼
+## 存檔
 
-- **Messenger（Abeto）** 的調研查閱了官方網站傳送給瀏覽器的 JavaScript，以及 `arafays/messenger-copy` 的社群學習專案，固定到提交 `392c265`。社群程式將頁面與場景初始化分開，可在 `MessengerScene.svelte` 和 `createGameplayScene.ts` 看到模式切換、畫布與場景的銜接。沒有找到可核實的 Abeto 官方開發倉庫。社群倉庫的 MIT 許可涵蓋其自寫程式碼，原作鏡像素材的權利歸原權利人。 [官方網站](https://messenger.abeto.co/) · [官網前端 JavaScript](https://messenger.abeto.co/assets/App3D-DwM1eiaC.js) · [頁面程式碼](https://github.com/arafays/messenger-copy/blob/392c26525844c2830923ef6c3f0669d953e14156/src/lib/messenger/MessengerScene.svelte) · [場景程式碼](https://github.com/arafays/messenger-copy/blob/392c26525844c2830923ef6c3f0669d953e14156/src/lib/messenger/createGameplayScene.ts) · [許可範圍](https://github.com/arafays/messenger-copy/blob/392c26525844c2830923ef6c3f0669d953e14156/ATTRIBUTION.md)
-- **潮汕小星球（MakerJackie）** 的調研循 B 站遊戲的作者資料找到正式公開倉庫，查閱提交 `6f5e32a` 的 Three.js 入口、敘事調度和建築元件，以及 B 站部署的前端程式。原作讓不同街區承擔地區文化和故事任務，並把探索進度保存在本機。原作自寫程式碼採 MIT，部分錄音另有適用條款。 [B 站遊戲](https://www.bilibili.com/toy/chaoshan/index.html) · [部署的前端 JavaScript](https://www.bilibilitoy.com/toy/chaoshan/assets/index-pgfQKboG.js) · [作者倉庫](https://github.com/makerjackie/chaoshan/tree/6f5e32a291f91a31e19ed459d4b061c050904da6) · [敘事調度](https://github.com/makerjackie/chaoshan/blob/6f5e32a291f91a31e19ed459d4b061c050904da6/src/chapter/director.ts) · [建築元件](https://github.com/makerjackie/chaoshan/blob/6f5e32a291f91a31e19ed459d4b061c050904da6/src/world/cskit.ts) · [第三方許可說明](https://github.com/makerjackie/chaoshan/blob/6f5e32a291f91a31e19ed459d4b061c050904da6/THIRD_PARTY_NOTICES.md)
+進度、位置、地標與音效偏好儲存在目前瀏覽器的 `localStorage`。不同瀏覽器、不同網址，以及線上與離線版本各自保存；無需登入。瀏覽器禁止儲存時仍可遊玩，但關閉頁面後無法保留進度。「操作 → 重新開始」會先確認，再重置目前旅程。
 
-## 香港地景資料
+「未寄出的晚安」使用獨立篇章存檔。第一次開啟時，只從舊版「最後一班船」繼承音效偏好和已到訪地標；六封新信從頭開始，舊篇章資料保留。
 
-畫面、關卡、文字和程式獨立製作。兩岸、水道與山頂的相對關係參考香港地理，場景距離、步道及建築比例為遊戲縮編，人物與回航事件為虛構。
+## 開發及驗證
 
-- 港島北岸的中環碼頭、摩天輪、灣仔會展和金紫荊廣場沿海濱分布。 [香港旅發局港島海濱介紹](https://www.discoverhongkong.com/eng/place-to-go/travel.guide-victoria-harbour-hk-island-section.html) · [東岸板道](https://www.hfc.org.hk/en/hss/east-coast-boardwalk-north-point)
-- 天星小輪連接中環與尖沙咀，尖沙咀海濱連接鐘樓、文化中心、太空館、藝術館和星光大道。西九文化區沿海濱設有藝術公園、M+ 和香港故宮文化博物館。 [天星小輪航線](https://www.starferry.com.hk/en/pier?q=pier) · [尖沙咀海濱](https://www.discoverhongkong.com/eng/attractions/top-things-to-see-and-do-around-tsim-sha-tsui-promenade.html) · [西九海濱設施](https://webmedia.westkowloon.hk/documents/mplus-access-guide-202610-en-tagged-20261023.pdf#page=7) · [香港故宮文化博物館](https://www.hkpm.org.hk/en/visit/plan-your-visit/)
-- 太平山頂的盧吉道和夏力道接成環迴步行徑。 [山頂環迴步行徑](https://www.discoverhongkong.com/tc/place-to-go/travel.guide-peak-circle-walk.html) · [康文署步道指南](https://www.lcsd.gov.hk/en/healthy/common/download/hiking.pdf#page=71)
+需要 Node.js 22.12 或以上版本，以及 npm。
 
+```sh
+npm ci
+npm test
+npm run dev
+```
+
+開發網址為 `http://127.0.0.1:4173`。產生網站與單檔離線版：
+
+```sh
+npm run build
+npm run preview
+```
+
+預覽網址為 `http://127.0.0.1:4174`。Vite 使用相對資源路徑，輸出可放在 GitHub Pages 的 `/harbor-in-frame/` 子目錄。
+
+測試以 Node 內建 test runner 執行，覆蓋：
+
+- 六站故事的順序、人物、有效選項與結局，以及地點 ID 的唯一性。
+- 真實球面地形上的主線路徑、兩岸地標導航、轉彎容差及海岸邊界。
+- 雙向渡輪的上船、渡海、下船，含零距離起步與減少動態效果模式；檢查座標有限、動作連續及最終落地。
+
+瀏覽器驗收時，請另檢查桌面與手機版面、鍵盤／搖桿、對話選擇、存檔續玩、兩次渡海及燈塔結局。純資料測試不取代 WebGL 畫面的實際檢查。
+
+## 發佈
+
+推送到 `main` 後，`.github/workflows/deploy-pages.yml` 會安裝鎖定依賴、執行測試、從當次原始碼重新建置，然後發佈到 GitHub Pages。測試或建置失敗時不會部署。GitHub 倉庫的 Pages 來源需維持為 **GitHub Actions**。
+
+`dist/` 同時保留已建置網站與可下載離線版。修改原始碼後執行 `npm run build` 更新；Pages workflow 也會獨立重新建置，避免發佈過期的程式。
+
+## 主要檔案
+
+| 檔案 | 用途 |
+| --- | --- |
+| `src/planet.js` | 介面、互動、任務與存檔 |
+| `src/planet-runtime.js` | 球面行走、鏡頭、角色及輸入 |
+| `src/planet-world.js` | 地形、街區、建築、環境動畫 |
+| `src/harbour-models.js` | 香港地標模型 |
+| `src/planet-story.js` | 六站主線與街坊支線 |
+| `src/planet-ferry.js` | 上下船與渡海路徑 |
+| `src/harbour-navigation.js` | 避開水道的球面導航 |
+| `src/harbour-sites.js` | 碼頭、地標及海岸資料 |
+| `scripts/portable.mjs` | 將網站封裝為單一 HTML |
+| `tests/` | 故事、導航與渡輪回歸測試 |
+
+## 參考與創作範圍
+
+- [Messenger · Abeto](https://messenger.abeto.co/)：參考微縮城鎮、溫暖角色與慢節奏探索的視覺感受。
+- [潮汕小星球 · Bilibili](https://www.bilibili.com/toy/chaoshan/index.html)：參考球面街區漫遊，以及地方建築和街坊故事結合的方式。
+
+本次改造的故事、招牌、建築細節和角色配件為本專案製作，沒有打包兩個參考網站的模型、圖片或聲音。遊戲使用 Three.js 與 Vite，相關依賴許可見各套件。香港兩岸與地標為風格化縮編，並非導航地圖；人物、信件和事件均為虛構。場景支援球面行走與維港水岸邊界，未使用真實地理資料或完整建築物碰撞系統。
