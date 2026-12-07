@@ -1,9 +1,6 @@
 import * as THREE from 'three';
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { createToonMaterial } from './toon-style.js';
 
-// Shared geometry keeps the seven little puppets inexpensive to draw.
-// Their original clothing colours remain the anchor for the new silhouettes.
 export const castColors = [
   { variant: 'pier', coat: 0x365f63, hat: 0xf6ebc5, pants: 0x415359, skin: 0xc78962, accessory: 0xe0b965 },
   { variant: 'tram', coat: 0x5a7d4c, hat: 0x364f4a, pants: 0x3c4b46, skin: 0xe8ac76, accessory: 0xf0d570 },
@@ -13,165 +10,350 @@ export const castColors = [
   { variant: 'lighthouse', coat: 0x6b8099, hat: 0xf5f2df, pants: 0x485268, skin: 0xda986b, accessory: 0xf0c654 },
 ];
 
-export function makeCast() {
-  const cube = new RoundedBoxGeometry(1, 1, 1, 1, 0.12);
-  const round = new THREE.SphereGeometry(1, 12, 8);
-  const cap = new THREE.CylinderGeometry(1, 1, 1, 14);
-  const circle = new THREE.CircleGeometry(1, 20);
-  const spectacles = new THREE.TorusGeometry(0.106, 0.014, 5, 14);
-  const smile = new THREE.TorusGeometry(0.055, 0.011, 4, 10, Math.PI);
-  const contactMaterial = new THREE.MeshBasicMaterial({ color: 0x163c3b, transparent: true, opacity: 0.22, depthWrite: false });
-  const outlineMaterial = new THREE.MeshBasicMaterial({ color: 0x2a4140, side: THREE.BackSide });
-  const materials = new Map();
-  const ink = 0x293e3d;
-  const cream = 0xffe9bf;
-  const hair = 0x40504a;
+// The figures use authored cross-sections rather than stacks of rounded boxes.
+// Keeping their silhouette near two units preserves the existing street clearance.
+function loft(sections, contour = 10) {
+  const position = [], indices = [];
+  for (const [y, width, front, back = front, offsetX = 0, offsetZ = 0] of sections) {
+    for (let i = 0; i < contour; i++) {
+      const angle = i / contour * Math.PI * 2;
+      const z = Math.cos(angle);
+      position.push(offsetX + Math.sin(angle) * width, y, offsetZ + z * (z >= 0 ? front : back));
+    }
+  }
+  for (let row = 0; row < sections.length - 1; row++) {
+    for (let i = 0; i < contour; i++) {
+      const a = row * contour + i, b = row * contour + (i + 1) % contour;
+      indices.push(a, b, b + contour, a, b + contour, a + contour);
+    }
+  }
+  for (let i = 1; i < contour - 1; i++) {
+    indices.push(0, i + 1, i);
+    const top = (sections.length - 1) * contour;
+    indices.push(top, top + i, top + i + 1);
+  }
+  if (sections.at(-1)[0] < sections[0][0]) {
+    for (let i = 0; i < indices.length; i += 3) [indices[i + 1], indices[i + 2]] = [indices[i + 2], indices[i + 1]];
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  return geometry;
+}
 
-  function piece(parent, geometry, color, size, position, outlined = false) {
+function patch(points, depth = .016) {
+  const shape = new THREE.Shape();
+  shape.moveTo(points[0][0], points[0][1]);
+  for (const [x, y] of points.slice(1)) shape.lineTo(x, y);
+  shape.closePath();
+  const geometry = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false, steps: 1, curveSegments: 2 });
+  geometry.translate(0, 0, -depth / 2);
+  return geometry;
+}
+
+function strokes(points) {
+  return new THREE.BufferGeometry().setFromPoints(points.map(point => new THREE.Vector3(...point)));
+}
+
+export function makeCast() {
+  const ink = 0x303138, cream = 0xf0ecd6, hairColour = 0x37343f;
+  const outlineMaterial = new THREE.MeshBasicMaterial({ color: ink, side: THREE.BackSide });
+  const seamMaterial = new THREE.LineBasicMaterial({ color: ink, transparent: true, opacity: .72, depthWrite: false });
+  const contactMaterial = new THREE.MeshBasicMaterial({ color: 0x263b3b, transparent: true, opacity: .23, depthWrite: false });
+  const materials = new Map(), outlinedGeometry = new Map();
+  const material = color => {
+    if (color?.isMaterial) return color;
     if (!materials.has(color)) materials.set(color, createToonMaterial({ color }));
-    const mesh = new THREE.Mesh(geometry, materials.get(color));
-    mesh.scale.set(...size);
+    return materials.get(color);
+  };
+  const sphere = new THREE.SphereGeometry(1, 10, 7);
+  const cylinder = new THREE.CylinderGeometry(1, 1, 1, 10);
+  const box = new THREE.BoxGeometry(1, 1, 1);
+  const shadow = new THREE.CircleGeometry(1, 24);
+  const spectacles = new THREE.TorusGeometry(.047, .004, 4, 12);
+  const jacket = loft([
+    [.965, .223, .125, .117], [1.02, .214, .126, .12],
+    [1.17, .193, .127, .119], [1.35, .225, .145, .13],
+    [1.46, .253, .137, .125], [1.525, .232, .107, .10],
+    [1.57, .077, .073, .068],
+  ], 12);
+  const hips = loft([[.855, .17, .104], [.97, .207, .118], [1.015, .196, .114]], 10);
+  const neck = loft([[1.555, .065, .065], [1.72, .063, .06]], 10);
+  const face = loft([
+    [-.173, .031, .071, .05], [-.145, .083, .105, .08],
+    [-.095, .124, .125, .112], [-.015, .151, .132, .133],
+    [.08, .149, .129, .14], [.142, .116, .109, .122],
+    [.174, .055, .063, .068],
+  ], 12);
+  // A flatter cheek plane and a pointed chin read as a drawn face at street scale.
+  const vertices = face.attributes.position;
+  for (let i = 0; i < vertices.count; i++) vertices.setZ(i, Math.min(vertices.getZ(i), .12));
+  face.computeVertexNormals();
+  const hairCap = loft([
+    [-.052, .155, .067, .151, 0, -.03], [.04, .166, .123, .159, 0, -.012],
+    [.125, .157, .135, .15], [.188, .108, .103, .114],
+    [.211, .016, .021, .025],
+  ], 12);
+  const fringeLeft = patch([[-.153,.115],[-.125,.178],[.075,.18],[.047,.115],[-.01,.066],[-.07,-.015],[-.103,.04],[-.151,-.04]], .035);
+  const fringeRight = patch([[.046,.178],[.122,.136],[.158,.066],[.151,-.058],[.11,-.028],[.098,.064],[.054,.103]], .033);
+  const nape = patch([[-.15,.04],[.15,.04],[.149,-.12],[.118,-.155],[.096,-.137],[.063,-.171],[.021,-.151],[-.02,-.166],[-.058,-.143],[-.096,-.16],[-.133,-.129]], .03);
+  const nose = patch([[-.012,.055],[.010,.04],[.023,-.016],[.003,-.033],[-.023,-.019]], .04);
+  const eye = patch([[-.039,-.004],[-.025,.011],[.001,.017],[.028,.01],[.04,-.003],[.018,-.009],[-.014,-.01]], .002);
+  const lid = strokes([[-.041,-.002,.003],[-.024,.014,.003],[-.024,.014,.003],[.002,.019,.003],[.002,.019,.003],[.027,.011,.003],[.027,.011,.003],[.04,-.003,.003]]);
+  const brow = patch([[-.043,0],[-.025,.012],[.012,.013],[.041,.004],[.037,-.003],[.005,.005],[-.024,.004]], .003);
+  const ear = patch([[-.01,.037],[.02,.032],[.031,.009],[.024,-.035],[.001,-.046],[-.014,-.015]], .027);
+  const upperArm = loft([[0,.085,.082],[-.06,.094,.082],[-.225,.073,.07],[-.265,.065,.064]], 8);
+  const lowerArm = loft([[.015,.064,.06],[-.11,.057,.053],[-.245,.043,.043]], 8);
+  const longSleeve = loft([[.012,.074,.071],[-.13,.066,.061],[-.247,.052,.05]], 8);
+  const hand = patch([
+    [-.038,.022],[.034,.019],[.043,-.027],[.038,-.092],[.028,-.126],
+    [.014,-.135],[.003,-.127],[-.009,-.132],[-.022,-.119],[-.031,-.097],
+    [-.04,-.052],[-.063,-.073],[-.076,-.057],[-.068,-.022],
+  ], .046);
+  const thigh = loft([[.025,.109,.105],[-.08,.105,.105],[-.28,.088,.086],[-.435,.077,.076]], 10);
+  const shin = loft([[.018,.078,.075],[-.14,.081,.076],[-.31,.065,.063],[-.405,.061,.061]], 10);
+  const shoe = loft([
+    [-.071,.083,.172,.095,0,.022], [-.021,.087,.165,.092,0,.022],
+    [.034,.075,.12,.083,0,.004], [.087,.061,.052,.065,0,-.01],
+  ], 12);
+  const sole = loft([[-.101,.085,.174,.097,0,.022],[-.068,.087,.175,.098,0,.022]],12);
+  const shirtLines = strokes([
+    [-.204,1.004,.074],[-.115,.993,.116],[-.115,.993,.116],[.08,1.00,.126],
+    [.08,1.00,.126],[.21,1.011,.072],
+    [-.155,1.103,.093],[-.179,1.145,.082],
+    [.174,1.11,.085],[.153,1.166,.107],
+    [-.20,1.406,.071],[-.152,1.376,.115],
+    [.197,1.407,.074],[.153,1.382,.119],
+  ]);
+  const legLines = strokes([
+    [-.055,-.29,.065],[-.006,-.32,.086],[-.006,-.32,.086],[.05,-.318,.067],
+    [-.059,-.399,.036],[-.017,-.386,.076],
+  ]);
+  const collar = patch([[-.1,.008],[-.068,-.065],[.004,-.018],[.071,-.067],[.10,.008],[.047,.037],[-.049,.037]], .013);
+  const palmLines = strokes([
+    [-.02,-.082,.025],[-.008,-.119,.025],[.006,-.086,.025],[.013,-.12,.025],
+    [.026,-.079,.025],[.025,-.112,.025],[-.037,-.035,.025],[-.023,-.05,.025],
+  ]);
+
+  function piece(parent, geometry, color, position = [0,0,0], scale = [1,1,1], outlined = false) {
+    const mesh = new THREE.Mesh(geometry, material(color));
     mesh.position.set(...position);
+    mesh.scale.set(...scale);
     mesh.castShadow = true;
     parent.add(mesh);
     if (outlined) {
-      // A fine coloured ink edge, rather than a black outline around every detail.
-      const outline = new THREE.Mesh(geometry, outlineMaterial);
-      outline.scale.set(...size.map(axis => 1 + 0.012 / axis));
-      mesh.add(outline);
+      if (!outlinedGeometry.has(geometry)) {
+        const expanded = geometry.clone();
+        const points = expanded.attributes.position, normals = expanded.attributes.normal;
+        for (let i = 0; i < points.count; i++) {
+          points.setXYZ(i, points.getX(i) + normals.getX(i)*.004, points.getY(i) + normals.getY(i)*.004, points.getZ(i) + normals.getZ(i)*.004);
+        }
+        expanded.computeBoundingSphere();
+        outlinedGeometry.set(geometry, expanded);
+      }
+      mesh.add(new THREE.Mesh(outlinedGeometry.get(geometry), outlineMaterial));
     }
     return mesh;
+  }
+  function line(parent, geometry, position = [0,0,0]) {
+    const mesh = new THREE.LineSegments(geometry, seamMaterial);
+    mesh.position.set(...position);
+    parent.add(mesh);
+    return mesh;
+  }
+  function smallBox(parent,color,size,position,outlined = false) {
+    return piece(parent, box, color, position, size, outlined);
   }
 
   return function character({ coat, hat, pants, skin, accessory, scale = 1, variant = '' }) {
     const postie = accessory === 'mail';
-    const root = new THREE.Group();
+    const coatMaterial = createToonMaterial({ color: coat });
+    const pantsMaterial = createToonMaterial({ color: pants });
+    const hairMaterial = createToonMaterial({ color: hairColour });
+    const shoeMaterial = createToonMaterial({ color: 0x42565a });
+    const root = new THREE.Group(), body = new THREE.Group(), head = new THREE.Group();
     root.name = postie ? 'little-postie' : 'neighbour-' + variant;
-    const body = new THREE.Group();
-    const head = new THREE.Group();
-    root.add(body);
+    body.name = 'body-pivot'; head.name = 'head';
     root.scale.setScalar(scale);
-    body.add(head);
-    const contact = new THREE.Mesh(circle, contactMaterial);
+    root.add(body); body.add(head); head.position.y = 1.837;
+    const contact = piece(root, shadow, contactMaterial, [0,.015,0], [.28,.20,1]);
     contact.rotation.x = -Math.PI / 2;
-    contact.position.y = 0.035;
-    contact.scale.set(0.47, 0.35, 1);
-    root.add(contact);
-
-    // A broad jacket and larger head make faces and gestures legible on the globe.
-    piece(body, round, coat, [0.37, 0.39, 0.29], [0, 0.98, 0], true);
-    piece(body, cube, pants, [0.49, 0.23, 0.38], [0, 0.66, 0]);
-    piece(body, cube, cream, [0.14, 0.10, 0.043], [0, 1.27, 0.235]);
-    piece(head, round, skin, [0.365, 0.37, 0.33], [0, 1.61, 0.025], true);
-    for (const side of [-1, 1]) {
-      piece(head, round, skin, [0.072, 0.10, 0.068], [side * 0.354, 1.60, 0.016]);
-      piece(head, round, ink, [0.036, 0.050, 0.025], [side * 0.133, 1.64, 0.336]);
-      piece(head, round, cream, [0.010, 0.014, 0.008], [side * 0.133 - 0.008, 1.657, 0.359]);
-      piece(head, round, 0xd38b72, [0.065, 0.029, 0.013], [side * 0.236, 1.54, 0.285]);
-      const brow = piece(head, cube, variant === 'pier' ? cream : hair, [0.083, 0.025, 0.025], [side * 0.13, 1.73, 0.329]);
-      brow.rotation.z = side * -0.1;
+    contact.castShadow = false;
+    piece(body, jacket, coatMaterial, [0,0,0], [1,1,1], true).name = 'jacket';
+    piece(body, hips, pantsMaterial, [0,0,0], [1,1,1], true);
+    piece(body, neck, skin);
+    piece(body, collar, cream, [0,1.55,.069], [1,1,1], true).rotation.x = -.28;
+    line(body, shirtLines);
+    piece(head, face, skin, [0,0,0], [1,1,1], true);
+    piece(head, nose, skin, [0,-.015,.131], [1,1,1]);
+    for (const side of [-1,1]) {
+      const e = piece(head, ear, skin, [side*.153,-.026,.002], [side,1,1], true);
+      e.rotation.y = side*.17;
+      const eyeGroup = new THREE.Group();
+      eyeGroup.position.set(side*.074,.015,.122);
+      eyeGroup.rotation.y = side*.10;
+      head.add(eyeGroup);
+      piece(eyeGroup, eye, 0xf4eade);
+      piece(eyeGroup, sphere, ink, [.003,-.001,.003], [.012,.014,.004]);
+      line(eyeGroup, lid);
+      piece(head, brow, variant === 'pier' ? cream : hairMaterial, [side*.073,.069,.124], [side,1,1]);
     }
-    piece(head, round, skin, [0.052, 0.048, 0.058], [0, 1.56, 0.36]);
-    const mouth = piece(head, smile, ink, [1, 0.65, 1], [0, 1.485, 0.339]);
-    mouth.rotation.z = Math.PI;
+    line(head, strokes([
+      [-.024,-.09,.115],[.007,-.087,.123],[.007,-.087,.123],[.028,-.092,.113],
+      [-.01,-.102,.115],[.013,-.105,.116],
+      [-.008,-.047,.153],[.014,-.049,.151],
+    ]));
+    piece(head, hairCap, hairMaterial, [0,0,0], [1,1,1], true);
+    piece(head, fringeLeft, hairMaterial, [0,0,.13], [1,1,1], true);
+    piece(head, fringeRight, hairMaterial, [0,0,.123], [1,1,1], true);
+    piece(head, nape, hairMaterial, [0,0,-.148], [1,1,1], true);
 
+    const hatGroup = new THREE.Group(), tiedHair = new THREE.Group();
+    head.add(hatGroup,tiedHair);
+    piece(tiedHair,sphere,hairMaterial,[0,-.035,-.19],[.084,.09,.08],true);
+    piece(tiedHair,sphere,hairMaterial,[0,-.095,-.214],[.07,.075,.065],true);
+    tiedHair.visible = variant === 'blue';
     if (variant === 'blue') {
-      piece(head, round, hair, [0.37, 0.21, 0.32], [0, 1.83, -0.025], true);
-      piece(head, round, hair, [0.18, 0.17, 0.16], [0.23, 1.84, -0.23]);
-      for (const side of [-1, 1]) piece(head, spectacles, 0x9a653d, [1, 1, 1], [side * 0.135, 1.63, 0.37]);
-      piece(head, cube, 0x9a653d, [0.07, 0.018, 0.018], [0, 1.64, 0.375]);
-      for (let petal = 0; petal < 5; petal++) {
-        const angle = petal * Math.PI * 0.4;
-        piece(head, round, hat, [0.037, 0.045, 0.022], [0.27 + Math.cos(angle) * 0.045, 1.85 + Math.sin(angle) * 0.045, 0.225]);
-      }
-      piece(head, round, 0xb85e4a, [0.024, 0.026, 0.024], [0.27, 1.85, 0.244]);
+      for (const side of [-1,1]) piece(head,spectacles,0x785d43,[side*.074,.016,.147],[1,.80,1]);
+      smallBox(head,0x785d43,[.037,.005,.006],[0,.02,.15]);
+      piece(head,sphere,hat,[.142,.097,.106],[.026,.026,.012]);
     } else if (variant === 'market') {
-      piece(head, round, hair, [0.37, 0.18, 0.32], [0, 1.85, -0.015], true);
-      piece(head, cube, hat, [0.65, 0.075, 0.055], [0, 1.79, 0.27]);
-      piece(head, round, hat, [0.09, 0.065, 0.07], [-0.32, 1.81, 0.13]);
+      smallBox(hatGroup,hat,[.302,.027,.016],[0,.12,.12]);
+      piece(hatGroup,sphere,hat,[-.149,.115,.11],[.026,.022,.02]);
     } else {
-      piece(head, round, hat, [0.39, variant === 'lighthouse' ? 0.12 : 0.17, 0.35], [0, 1.88, -0.015], true);
-      piece(head, cap, variant === 'lighthouse' ? 0x365a6d : hat, [0.38, 0.055, 0.34], [0, 1.825, 0.024]);
-      if (variant !== 'lighthouse') {
-        piece(head, cube, hat, [variant === 'peak' ? 0.75 : 0.46, 0.045, 0.23], [0, 1.805, 0.31], true);
-      }
+      piece(hatGroup,sphere,hat,[0,.154,-.01],[.174,.075,.151],true);
+      const band = piece(hatGroup,cylinder,variant === 'lighthouse' ? 0x365a6d : hat,[0,.124,.004],[.172,.024,.149]);
+      const brim = piece(hatGroup,shoe,hat,[0,.113,.115],[variant === 'peak' ? 1.85 : 1.30,.18,.67],true);
+      brim.rotation.x = -.08;
+      if (variant === 'peak') band.scale.x = .19;
       if (postie || variant === 'tram' || variant === 'lighthouse') {
-        piece(head, cube, cream, [0.14, 0.095, 0.025], [0, 1.89, 0.316]);
-        piece(head, cube, postie ? 0xb94c41 : 0x987b45, [0.075, 0.017, 0.018], [0, 1.89, 0.333]);
+        smallBox(hatGroup,cream,[.058,.035,.009],[0,.166,.135]);
+        smallBox(hatGroup,0x9a7758,[.03,.005,.007],[0,.165,.141]);
       }
     }
-
     if (variant === 'pier') {
-      for (const side of [-1, 1]) {
-        const whisker = piece(head, round, cream, [0.092, 0.038, 0.033], [side * 0.064, 1.485, 0.339]);
-        whisker.rotation.z = side * 0.2;
+      for (const side of [-1,1]) {
+        const whisker = piece(head,sphere,cream,[side*.032,-.068,.132],[.037,.015,.016]);
+        whisker.rotation.z = -side*.18;
       }
-      piece(body, cube, 0xe0b965, [0.17, 0.18, 0.06], [-0.13, 1.06, 0.273]);
-      piece(body, cube, ink, [0.023, 0.12, 0.024], [-0.16, 1.20, 0.29]);
-    } else if (variant === 'market') {
-      piece(body, cube, 0xecd7b0, [0.42, 0.48, 0.06], [0, 0.92, 0.266]);
-      for (const side of [-1, 1]) {
-        const strap = piece(body, cube, cream, [0.055, 0.32, 0.035], [side * 0.15, 1.17, 0.25]);
-        strap.rotation.z = side * -0.12;
+      smallBox(body,0xc3a35c,[.083,.104,.025],[-.12,1.355,.126]);
+      smallBox(body,ink,[.008,.052,.012],[-.14,1.429,.13]);
+    }
+    if (variant === 'tram') {
+      smallBox(body,0xe9ce85,[.076,.035,.013],[-.12,1.375,.135]);
+      for (const y of [1.12,1.225,1.33]) piece(body,sphere,cream,[0,y,.133],[.01,.01,.005]);
+    }
+    if (variant === 'market') {
+      const apron = patch([[-.14,.25],[.14,.25],[.173,-.25],[-.174,-.25]],.011);
+      piece(body,apron,0xe6d8b8,[0,1.118,.14],[1,1,1],true);
+      for(const side of [-1,1]) {
+        const strap=smallBox(body,cream,[.022,.25,.012],[side*.115,1.44,.119]);
+        strap.rotation.z = -side*.18;
       }
-      piece(body, cube, 0xc99275, [0.24, 0.12, 0.025], [0, 0.81, 0.307]);
-    } else if (variant === 'peak') {
-      piece(body, cube, 0x637b51, [0.50, 0.50, 0.26], [0, 0.99, -0.28], true);
-      piece(body, cube, 0xb9b685, [0.39, 0.12, 0.045], [0, 1.10, -0.424]);
-      for (const side of [-1, 1]) piece(body, cube, 0x70805a, [0.07, 0.50, 0.04], [side * 0.24, 1.05, 0.23]);
-    } else if (variant === 'lighthouse') {
-      for (let band = 0; band < 3; band++) piece(body, cube, 0xe4debf, [0.48 - band * 0.025, 0.045, 0.037], [0, 0.91 + band * 0.11, 0.282]);
-      piece(body, cube, 0x365a6d, [0.1, 0.17, 0.04], [0, 1.17, 0.28]);
-    } else if (variant === 'tram') {
-      piece(body, cube, 0xd4bb75, [0.13, 0.08, 0.03], [-0.16, 1.13, 0.274]);
-      for (let button = 0; button < 3; button++) piece(body, round, cream, [0.022, 0.022, 0.016], [0, 0.89 + button * 0.13, 0.287]);
+      smallBox(body,0xc99275,[.17,.085,.012],[0,1.07,.151]);
+    }
+    if (variant === 'lighthouse') {
+      for(let band=0;band<3;band++) smallBox(body,cream,[.30,.019,.009],[0,1.20+band*.07,.141]);
+      const neckerchief = patch([[-.09,.02],[0,-.14],[.09,.02],[0,-.018]],.012);
+      piece(body,neckerchief,0x365a6d,[0,1.55,.09]);
+    }
+    const baggage = new THREE.Group();
+    body.add(baggage);
+    if (postie || variant === 'peak') {
+      // One soft shoulder bag gives the back view the same light silhouette as the front.
+      const bagGeometry = loft([[-.2,.10,.065],[-.15,.16,.079],[.12,.153,.077],[.19,.105,.06]],10);
+      piece(baggage,bagGeometry,postie ? 0x8b7159 : 0x637b51,[.115,1.22,-.175],[1,1,1],true);
+      const backStrap = smallBox(body,postie ? 0x6e6252 : 0x718563,[.032,.66,.013],[-.02,1.29,-.132]);
+      backStrap.rotation.z = .39;
+      const frontStrap = smallBox(body,postie ? 0x6e6252 : 0x718563,[.032,.64,.013],[-.025,1.295,.141]);
+      frontStrap.rotation.z = -.39;
+      if(postie) {
+        smallBox(baggage,cream,[.11,.073,.012],[.115,1.24,-.256]);
+        line(baggage,strokes([[.06,1.272,-.264],[.115,1.238,-.264],[.115,1.238,-.264],[.17,1.272,-.264]]));
+      }
     }
 
-    let satchel;
-    if (postie) {
-      const strap = piece(body, cube, 0x805633, [0.075, 0.70, 0.045], [0, 1.01, 0.285]);
-      strap.rotation.z = -0.59;
-      satchel = new THREE.Group();
-      satchel.position.set(0.34, 0.77, 0.10);
-      body.add(satchel);
-      piece(satchel, cube, 0x99653e, [0.38, 0.35, 0.20], [0, 0, 0], true);
-      piece(satchel, cube, cream, [0.27, 0.18, 0.035], [-0.02, 0.16, 0.012]);
-      piece(satchel, cube, 0xb47d4d, [0.40, 0.11, 0.045], [0, 0.08, 0.108]);
-      piece(satchel, cube, 0xe9c77d, [0.06, 0.075, 0.028], [0, 0.03, 0.137]);
-      piece(satchel, cube, 0xc94c43, [0.047, 0.04, 0.008], [0.06, 0.19, 0.033]);
+    const legs = [], knees = [], feet = [], arms = [], elbows = [];
+    for (const side of [-1,1]) {
+      const leg = new THREE.Group(), knee = new THREE.Group(), foot = new THREE.Group();
+      leg.name = side < 0 ? 'left-leg' : 'right-leg';
+      knee.name = side < 0 ? 'left-knee' : 'right-knee';
+      leg.position.set(side*.106,.97,0);
+      knee.position.y = -.43;
+      foot.position.set(0,-.42,0);
+      body.add(leg); leg.add(knee); knee.add(foot);
+      piece(leg,thigh,pantsMaterial,[0,0,0],[1,1,1],true);
+      piece(knee,shin,pantsMaterial,[0,0,0],[1,1,1],true);
+      line(leg,legLines);
+      line(knee,legLines);
+      piece(knee,cylinder,cream,[0,-.389,0],[.060,.085,.059]);
+      piece(foot,shoe,shoeMaterial,[0,0,0],[1,1,1],true);
+      piece(foot,sole,cream,[0,0,0],[1,1,1],true);
+      smallBox(foot,cream,[.097,.017,.08],[0,.038,.092]).rotation.x = .25;
+      for(const z of [-.006,.022,.05]) {
+        const lace=smallBox(foot,cream,[.09,.008,.008],[0,.072-z*.47,z]);
+        lace.rotation.y = side*.12;
+      }
+      const arm = new THREE.Group(), elbow = new THREE.Group();
+      arm.name = side < 0 ? 'left-arm' : 'right-arm';
+      elbow.name = side < 0 ? 'left-elbow' : 'right-elbow';
+      arm.position.set(side*.266,1.478,0);
+      elbow.position.y = -.257;
+      body.add(arm); arm.add(elbow);
+      piece(arm,upperArm,coatMaterial,[0,0,0],[1,1,1],true);
+      const shortSleeve = ['market','peak'].includes(variant);
+      piece(elbow,shortSleeve ? lowerArm : longSleeve,shortSleeve ? skin : coatMaterial,[0,0,0],[1,1,1],true);
+      if(!shortSleeve) piece(elbow,cylinder,cream,[0,-.237,0],[.051,.025,.049]);
+      piece(elbow,hand,skin,[0,-.259,.005],[side,1,1],true);
+      const fingers=line(elbow,palmLines,[0,-.259,.005]);
+      fingers.scale.x = side;
+      legs.push(leg); knees.push(knee); feet.push(foot); arms.push(arm); elbows.push(elbow);
     }
 
-    const legs = [];
-    const arms = [];
-    for (const side of [-1, 1]) {
-      const leg = new THREE.Group();
-      const arm = new THREE.Group();
-      leg.position.set(side * 0.15, 0.64, 0);
-      arm.position.set(side * 0.345, 1.15, 0);
-      body.add(leg, arm);
-      piece(leg, round, pants, [0.13, 0.23, 0.14], [0, -0.21, 0]);
-      piece(leg, cube, cream, [0.19, 0.07, 0.22], [0, -0.39, 0.02]);
-      piece(leg, round, ink, [0.155, 0.115, 0.215], [0, -0.51, 0.07], true);
-      piece(leg, cube, 0xb8c1a9, [0.23, 0.035, 0.29], [0, -0.586, 0.078]);
-      piece(arm, round, coat, [0.135, 0.23, 0.125], [side * 0.018, -0.15, 0]);
-      piece(arm, cap, cream, [0.108, 0.065, 0.105], [side * 0.036, -0.31, 0.018]);
-      piece(arm, round, skin, [0.113, 0.13, 0.117], [side * 0.045, -0.40, 0.04]);
-      legs.push(leg);
-      arms.push(arm);
+    const outfit = { hair:0, top:0, bottom:0, shoes:0 };
+    const coatColours = [coat,0xb25a5f,0xe8e5d2,0x547e8c];
+    const trouserColours = [pants,0x343d4b,0x6c695c,0x91785d];
+    const shoeColours = [0x42565a,0xb26156,0xe5dfc9,0x638c7a];
+    function setOutfit(selection) {
+      const next = typeof selection === 'number'
+        ? {hair:selection%3,top:selection%4,bottom:selection%4,shoes:selection%4}
+        : selection ?? {};
+      for(const key of Object.keys(outfit)) {
+        if(Number.isInteger(next[key])) outfit[key] = THREE.MathUtils.clamp(next[key],0,key==='hair'?2:3);
+      }
+      coatMaterial.color.setHex(coatColours[outfit.top]);
+      pantsMaterial.color.setHex(trouserColours[outfit.bottom]);
+      shoeMaterial.color.setHex(shoeColours[outfit.shoes]);
+      if(postie) {
+        hatGroup.visible = outfit.hair === 0;
+        tiedHair.visible = outfit.hair === 2;
+        hairMaterial.color.setHex(outfit.hair === 2 ? 0x51413e : hairColour);
+      }
+      return {...outfit};
     }
-
-    function pose(step, idle) {
-      body.position.y = Math.abs(step) * 0.11 + Math.abs(idle) * 0.10;
-      body.rotation.z = step * 0.035;
-      head.rotation.z = idle * 0.45;
-      legs[0].rotation.x = step;
-      legs[1].rotation.x = -step;
-      arms[0].rotation.set(-step * 0.66 + idle * 1.8, 0, -0.15 - Math.abs(idle) * 1.8);
-      arms[1].rotation.set(step * 0.66 - idle, 0, 0.15);
-      if (satchel) satchel.rotation.z = step * -0.10;
+    function pose(step, idle, gesture = 0) {
+      const swing = THREE.MathUtils.clamp(step,-1,1);
+      body.position.y = Math.abs(swing)*.015 + Math.abs(idle)*.025;
+      body.rotation.z = swing*.018;
+      head.rotation.set(idle*.25,-idle*.3,idle*.22);
+      for(let i=0;i<2;i++) {
+        const side=i===0?-1:1, walk=swing*(i===0?1:-1);
+        legs[i].rotation.x=walk*.83;
+        knees[i].rotation.x=Math.max(0,walk)*.72;
+        feet[i].rotation.x=-Math.max(0,-walk)*.18;
+        arms[i].rotation.set(-walk*.56,0,side*.075);
+        elbows[i].rotation.x=-.12-Math.max(0,-walk)*.22;
+      }
+      if(gesture>0) {
+        const wave=Math.sin(Math.min(1,gesture)*Math.PI);
+        arms[1].rotation.z-=wave*2.1;
+        elbows[1].rotation.x-=wave*.8;
+        elbows[1].rotation.z=Math.sin(gesture*Math.PI*7)*wave*.25;
+      } else elbows[1].rotation.z=0;
+      baggage.rotation.z=-swing*.035;
     }
-
-    pose(0, 0);
-    return { root, pose };
+    pose(0,0);
+    return {root,pose,setOutfit};
   };
 }

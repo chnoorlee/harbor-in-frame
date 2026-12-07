@@ -3,51 +3,34 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#101e2e">
-  <meta name="description" content="背起郵袋，沿着香港小星球送回六封舊信。穿過唐樓、聽見叮叮、渡過維港，把未寄出的晚安送到家。">
+  <meta name="theme-color" content="#68bdbc">
+  <meta name="description" content="走進香港小星球，替街坊送回六封未寄出的晚安。">
   <title>香港小星球 · 未寄出的晚安</title>
-  <script type="module" crossorigin src="./assets/index-BrFkLk35.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-BsOWA3EQ.css">
+  <script type="module" crossorigin src="./assets/index-BUT3P-0T.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-DggQnT2w.css">
 </head>
 <body>
   <main id="stage" data-view="intro">
     <canvas id="world" aria-label="可探索的三維香港小星球" tabindex="-1"></canvas>
     <div id="markers" aria-hidden="true"></div>
-    <header class="top">
-      <button id="home" class="brand" type="button"><span class="brand-icon" aria-hidden="true"></span><span>香港小星球<small>LITTLE HONG KONG</small></span></button>
-      <nav aria-label="遊戲工具">
-        <button id="sound" class="tool" type="button" aria-pressed="false" title="開啟音效"><span aria-hidden="true">♪</span><span class="tool-label">音效</span></button>
-        <button id="atlas" class="tool" type="button" aria-label="地標圖鑑" title="地標圖鑑"><span aria-hidden="true">◎</span><span class="tool-label">地標</span></button>
-        <button id="journal" class="tool" type="button" aria-label="手記"><span aria-hidden="true">▤</span><span class="tool-label">手記</span></button>
-        <button id="help" class="tool" type="button" aria-label="操作"><span aria-hidden="true">?</span><span class="tool-label">操作</span></button>
-      </nav>
-    </header>
     <section id="intro" aria-labelledby="title">
-      <div class="eyebrow"><span></span> 一顆可以走一圈的香港</div>
-      <h1 id="title">香港<br>小星球</h1>
-      <div class="episode">未寄出的晚安</div>
-      <p>碼頭的舊郵袋裏，躺着六封未送到的信。<br>穿過唐樓、渡過維港，把街坊的晚安送回家。</p>
-      <div class="intro-postmark" aria-label="六封信，一座城"><span aria-hidden="true">✉</span> 六封信，一座城 <small>LETTERS AFTER DUSK</small></div>
-      <button id="start" class="primary" type="button" disabled><span id="start-label">正在準備星球</span><span aria-hidden="true">✉</span></button>
-      <div id="intro-controls"><kbd>WASD</kbd> 移動 <span>·</span> 第三人稱跟隨 <span>·</span> 拖曳環顧</div>
+      <h1 id="title" aria-label="香港小星球"><span>香港</span><span>小星球</span></h1>
+      <button id="start" class="start-button" type="button" disabled><span id="start-label">載入中</span></button>
       <p id="error" role="alert" hidden>無法開啟 3D 場景。請重新整理，並使用支援 WebGL 2 的瀏覽器。</p>
     </section>
+    <div class="game-tools">
+      <button id="journal" class="paper-icon task-button" type="button" aria-label="送信清單" title="送信清單 · Tab"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M7 10h2m-2 10h2M7 30h2M17 10h16M17 20h16M17 30h16"/></svg></button>
+      <nav class="side-tools" aria-label="遊戲操作">
+        <button id="sound" class="paper-icon" type="button" aria-pressed="false" aria-label="開啟音效" title="音效"><svg viewBox="0 0 40 40" aria-hidden="true"><path class="solid" d="M18 5v21c-9-3-14 2-13 7 2 7 17 5 17-3V14l9 4V9z"/></svg></button>
+        <button id="outfit" class="paper-icon" type="button" aria-label="換一套衣服" title="換裝"><svg viewBox="0 0 40 40" aria-hidden="true"><path class="solid" d="m13 6-9 7 5 8 5-3-1 17h15l-1-17 5 3 5-8-10-7c-1 6-12 6-14 0z"/></svg></button>
+        <button id="emote" class="paper-icon" type="button" aria-label="表情" title="表情"><svg viewBox="0 0 40 40" aria-hidden="true"><path class="solid" d="M20 5C10 5 4 12 4 22c0 9 6 15 16 15s16-6 16-15C36 12 30 5 20 5z"/><path class="face" d="M12 18h1m14 0h1M12 26q8 8 16 0"/></svg></button>
+      </nav>
+    </div>
+    <div id="place-name" aria-live="polite"><span>中環</span><span>碼頭</span></div>
+    <div id="hero-emote" aria-hidden="true" hidden></div>
+    <button id="interact" class="talk-button" type="button" hidden><span aria-hidden="true">···</span><span id="interact-label" class="sr-only"></span><kbd>E</kbd></button>
+    <button id="board-ferry" class="quiet ferry-button" type="button" hidden></button>
     <div id="crossing" hidden><span id="crossing-route" role="status"></span><progress id="crossing-progress" max="1" value="0" aria-label="渡海進度"></progress></div>
-    <div id="masthead" aria-hidden="true"><span></span> 維多利亞港 <small>VICTORIA HARBOUR</small></div>
-    <section id="hud" aria-label="目前的旅程" hidden>
-      <div class="objective">
-        <div class="objective-top"><span id="quest-kind">目前任務</span><span id="progress">0 / 6</span></div>
-        <strong id="quest-title"></strong>
-        <p id="quest-guide"></p>
-        <div id="compass"><span id="arrow" aria-hidden="true">↑</span><span id="distance"></span></div>
-        <button id="follow-route" class="quiet" type="button" aria-pressed="false">沿郵路走</button>
-      </div>
-      <button id="recenter" class="tool" type="button" title="回到人物身後" aria-label="回到人物身後">↺</button>
-      <div class="play-controls"><kbd>WASD</kbd> 移動 <span>·</span> <kbd>Shift</kbd> 跑步 <span>·</span> 拖曳環顧 <span>·</span> 滾輪遠近</div>
-      <div id="mail-progress" aria-label="送信進度"></div>
-    </section>
-    <button id="interact" class="primary" type="button" hidden><kbd>E</kbd><span id="interact-label"></span></button>
-    <button id="board-ferry" class="quiet" type="button" hidden></button>
     <div id="joystick" aria-hidden="true" hidden><i></i></div>
     <dialog id="panel" aria-labelledby="panel-title">
       <div class="panel-top"><span id="panel-kicker"></span><form method="dialog"><button type="submit" aria-label="關閉">×</button></form></div>
@@ -56,6 +39,10 @@
       <div id="panel-actions"></div>
     </dialog>
     <div id="notice" role="status" aria-live="polite"></div>
+    <div class="legacy-controls" hidden aria-hidden="true">
+      <button id="home" type="button"></button><button id="atlas" type="button"></button><button id="help" type="button"></button>
+      <section id="hud"><span id="quest-kind"></span><span id="progress"></span><strong id="quest-title"></strong><p id="quest-guide"></p><div id="compass"><span id="arrow"></span><span id="distance"></span></div><button id="follow-route" type="button" aria-pressed="false"></button><button id="recenter" type="button"></button><div id="mail-progress"></div></section>
+    </div>
   </main>
 </body>
 </html>

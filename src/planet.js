@@ -3,6 +3,7 @@ import { normalAt, stops } from './planet-map.js';
 import { FERRY_DOCKS, HARBOUR_SITES } from './harbour-sites.js';
 import { PLANET_STORY, OPTIONAL_DISCOVERIES } from './planet-story.js';
 import { createPlanetRuntime } from './planet-runtime.js';
+import { createAmbientAudio } from './ambient-audio.js';
 
 const el = (id) => document.getElementById(id);
 const stage = el('stage');
@@ -27,17 +28,17 @@ let nearbyDock = null;
 let lastFrame;
 let lastSaved = 0;
 let toastTimer;
-let audio;
-let pointer = null;
+const ambient = createAmbientAudio();
 let runtime;
 let savePending = false;
 let lastPositionSent = state.position;
 let awaitingArrival = false;
 let ferryRide = null;
 let navTarget = null;
+let currentPlaceName = '';
 
 function freshState() {
-  return { run: 'first-voyage', step: 0, found: [], visited: [], mapVersion, position: positionAtStart, started: false, sound: false };
+  return { run: 'first-voyage', step: 0, found: [], visited: [], mapVersion, position: positionAtStart, started: false, sound: false, outfit: { hair: 0, top: 0, bottom: 0, shoes: 0 } };
 }
 
 function readSave() {
@@ -64,6 +65,10 @@ function readSave() {
     }
     state.started = data.started === true || state.step > 0;
     state.sound = data.sound === true;
+    for (const part of ['hair', 'top', 'bottom', 'shoes']) {
+      const count = part === 'hair' ? 3 : 4;
+      if (Number.isInteger(data.outfit?.[part])) state.outfit[part] = ((data.outfit[part] % count) + count) % count;
+    }
     return state;
   } catch {
     return null;
@@ -112,7 +117,8 @@ function notify(message) {
 function tone(pitches) {
   if (!state.sound) return;
   try {
-    audio ??= new AudioContext();
+    const audio = ambient.getContext();
+    if (!audio || document.hidden) return;
     if (audio.state === 'suspended') void audio.resume().catch(() => {});
     pitches.forEach((pitch, index) => {
       const voice = audio.createOscillator();
@@ -184,9 +190,9 @@ function updateFerryButton() {
 function updateLabels() {
   const selected = target();
   const visiting = sites.has(selected?.id);
-  el('start-label').textContent = failed ? '星球未能開啟' : state.started ? '繼續這趟郵路' : '背起郵袋出發';
+  el('start-label').textContent = failed ? '無法載入' : state.started ? '繼續' : '開始';
   el('sound').setAttribute('aria-pressed', String(state.sound));
-  el('sound').title = state.sound ? '關閉音效' : '開啟音效';
+  el('sound').title = state.sound ? '關閉音樂與音效' : '開啟音樂與音效';
   el('sound').setAttribute('aria-label', el('sound').title);
   el('progress').textContent = state.step + ' / ' + stops.length + ' 封';
   el('quest-kind').textContent = pinned ? visiting ? '地標導覽' : '追蹤街坊故事' : selected ? '目前任務' : '旅程完成';
@@ -216,12 +222,13 @@ function updateGuidedWalk(walking) {
 
 function sync() {
   stage.dataset.view = active ? 'play' : 'intro';
+  stage.dataset.panel = String(panel.open);
   el('intro').hidden = active;
   el('hud').hidden = !active;
   el('home').title = active ? '返回出發畫面' : '香港小星球';
   el('interact').hidden = !nearest || !active || panel.open || Boolean(ferryRide);
   updateFerryButton();
-  stick.hidden = !active || panel.open || Boolean(ferryRide);
+  stick.hidden = true;
   if (!active || panel.open) {
     updateGuidedWalk(false);
     for (const marker of markers.values()) marker.hidden = true;
@@ -229,12 +236,15 @@ function sync() {
   runtime?.setMode(panel.open ? 'paused' : active ? 'play' : 'intro');
   navTarget = navigationTarget(target(), lastFrame?.position ?? state.position);
   runtime?.setTarget(navTarget?.id ?? null);
-  runtime?.setFlags({ completed: stops.slice(0, state.step).map(({ id }) => id), beaconLit: state.step === stops.length, awaitingArrival });
+  runtime?.setFlags({ completed: stops.slice(0, state.step).map(({ id }) => id), beaconLit: state.step === stops.length, awaitingArrival, trail: false });
   updateLabels();
 }
 
-function openPanel(kicker, title, content, actions, { focusClose = false } = {}) {
+function openPanel(kicker, title, content, actions, { focusClose = false, kind = 'menu', conversationId = null } = {}) {
   if (ferryRide) return;
+  panel.dataset.kind = kind;
+  panel.dataset.speaker = conversationId === 'hero' ? 'hero' : 'neighbour';
+  runtime?.setConversation?.(conversationId);
   el('panel-kicker').textContent = kicker;
   el('panel-title').textContent = title;
   el('panel-content').replaceChildren(...content);
@@ -243,6 +253,41 @@ function openPanel(kicker, title, content, actions, { focusClose = false } = {})
   panel.scrollTop = 0;
   panel.querySelector(focusClose ? 'form button' : '#panel-actions button')?.focus({ preventScroll: true });
   sync();
+}
+
+function advanceButton(node) {
+  const label = node.textContent;
+  node.classList.add('advance');
+  node.setAttribute('aria-label', label);
+  node.title = label;
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 30 36');
+  svg.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  path.setAttribute('d', 'M5 3Q3 2 3 6V30Q3 34 6 32L26 20Q29 18 26 16Z');
+  svg.append(path);
+  node.replaceChildren(svg);
+  return node;
+}
+
+function showDialogue(id, name, title, text, actions) {
+  const sentences = text.match(/[^。！？!?]+[。！？!?]?/g) ?? [text];
+  const pages = [];
+  let page = '';
+  for (const sentence of sentences) {
+    if (page && page.length + sentence.length > 76) { pages.push(page); page = ''; }
+    page += sentence;
+  }
+  if (page) pages.push(page);
+  let cursor = 0;
+  function render() {
+    const next = cursor < pages.length - 1
+      ? [button('繼續', () => { cursor += 1; render(); }, 'primary')]
+      : actions;
+    next.forEach((action, index) => index ? action.classList.add('secondary-action') : advanceButton(action));
+    openPanel(name, title, [paragraph(pages[cursor])], next, { kind: 'dialogue', conversationId: id });
+  }
+  render();
 }
 
 function finishStep(place, story) {
@@ -254,11 +299,7 @@ function finishStep(place, story) {
   const finished = state.step === stops.length;
   awaitingArrival = finished && place.id === 'lighthouse';
   tone(finished ? [392, 523, 659, 784] : [523, 659, 784]);
-  openPanel(place.name + ' · ' + story.npc, finished ? '晚安，信已送到' : story.title, [
-    letterCard(story, place),
-    paragraph(story.success),
-    paragraph(story.keepsake.icon + '  手記新增　' + story.keepsake.name, 'keepsake'),
-  ], [
+  showDialogue(place.id, story.npc, finished ? '晚安，信已送到' : story.title, story.success, [
     finished ? button('看晚歸的船靠岸', watchArrival, 'primary') : button('送下一封信', () => panel.close(), 'primary'),
     button('翻開手記', showJournal),
   ]);
@@ -294,7 +335,7 @@ function watchArrival() {
 }
 
 function showEvent(place, story) {
-  openPanel(place.name + ' · ' + story.npc, story.title, [paragraph(story.greeting)], [
+  showDialogue(place.id, story.npc, story.title, story.greeting, [
     button(story.action, () => startPuzzle(place, story), 'primary'),
     button('稍後再來', () => panel.close()),
   ]);
@@ -349,7 +390,7 @@ function startPuzzle(place, story) {
     choices.append(item);
   }
   renderTrack();
-  openPanel(place.name + ' · ' + story.npc, story.title, [paragraph(story.greeting), paragraph(story.prompt, 'prompt'), choices, track, feedback, hint], [
+  openPanel(story.npc, story.title, [paragraph(story.prompt, 'prompt'), choices, track, feedback, hint], [
     ...(sequence ? [button('重新排次序', () => {
       selection.length = 0;
       feedback.textContent = '';
@@ -357,7 +398,7 @@ function startPuzzle(place, story) {
       choices.firstElementChild.focus({ preventScroll: true });
     })] : []),
     button('稍後再來', () => panel.close()),
-  ]);
+  ], { kind: 'dialogue', conversationId: place.id });
   choices.firstElementChild?.focus({ preventScroll: true });
 }
 
@@ -369,10 +410,7 @@ function discover(place) {
     save({ report: true });
     tone([494, 660]);
   }
-  openPanel(place.person ? '街坊 · ' + place.person : '街坊留下的故事', place.title, [
-    paragraph(place.greeting),
-    paragraph(place.keepsake.icon + '  手記新增　' + place.keepsake.name, 'keepsake'),
-  ], [button('繼續走', () => panel.close(), 'primary'), button('翻開手記', showJournal)]);
+  showDialogue(place.id, place.person ?? '街坊', place.title, place.greeting, [button('繼續走', () => panel.close(), 'primary')]);
 }
 
 function markVisited(siteId) {
@@ -385,9 +423,7 @@ function visitSite(place) {
   if (lastFrame) state.position = lastFrame.position;
   save({ report: true });
   tone([392, 587]);
-  openPanel(place.region, place.name, [paragraph(place.note)], [
-    button('繼續走', () => panel.close(), 'primary'), button('打開地標圖鑑', showAtlas),
-  ]);
+  showDialogue('hero', '郵差', place.name, place.note, [button('繼續走', () => panel.close(), 'primary')]);
 }
 
 function showCrossing(ride) {
@@ -428,7 +464,12 @@ function onFerryArrival({ toId, position }) {
   world.focus({ preventScroll: true });
 }
 
-function interact() {
+function interact(clickedId) {
+  if (typeof clickedId === 'string') {
+    const clickedPlace = places.find(({ id }) => id === clickedId);
+    const distance = lastFrame?.waypoints.find(({ id }) => id === clickedId)?.distance;
+    if (clickedPlace && distance < 2.85) nearest = clickedPlace;
+  }
   if (!active || panel.open || !nearest || ferryRide) return;
   if (docks.has(nearest.id)) return boardFerry(nearest);
   if (sites.has(nearest.id)) return visitSite(nearest);
@@ -493,8 +534,7 @@ function showAtlas() {
 
 function showJournal() {
   const mainList = document.createElement('ul');
-  const discoveryList = document.createElement('ul');
-  mainList.className = discoveryList.className = 'stop-list';
+  mainList.className = 'stop-list';
   function row(icon, title, accessory) {
     const item = document.createElement('li');
     const symbol = document.createElement('span');
@@ -512,33 +552,65 @@ function showJournal() {
   for (const [index, stop] of stops.entries()) {
     const done = index < state.step;
     const story = PLANET_STORY[stop.id];
-    mainList.append(row(done ? story.keepsake.icon : '✉', stop.name,
+    mainList.append(row(done ? '✓' : '□', story.npc + ' · ' + stop.name,
       done ? button('重讀', () => rereadLetter(stop, story)) : small(index === state.step ? '待送達' : '在郵袋裏')));
   }
-  for (const place of OPTIONAL_DISCOVERIES) {
-    const found = state.found.includes(place.id);
-    const accessory = found ? small(place.keepsake.name) : button(pinned === place.id ? '追蹤中' : '追蹤', () => trackPlace(place));
-    discoveryList.append(row(found ? place.keepsake.icon : '◇', place.name, accessory));
-  }
-  openPanel('郵路手記 · 已送達 ' + state.step + ' / ' + stops.length + ' 封', '一袋未寄出的晚安', [mainList, paragraph('街角的意外收穫', 'prompt'), discoveryList], [
+  openPanel(state.step + ' / ' + stops.length, '送信清單', [mainList], [
     button('繼續走', () => panel.close(), 'primary'),
     ...(state.step === stops.length ? [button('重看晚歸的船靠岸', watchArrival)] : []),
-    ...(pinned ? [button('返回主線', () => { pinned = null; panel.close(); sync(); })] : []),
+    button('操作', showHelp),
+    button('回到開始', () => { panel.close(); el('home').click(); }),
   ], { focusClose: true });
 }
 
 function showHelp() {
-  openPanel('操作', '怎樣繞着星球走', [
-    paragraph('鏡頭在人物身後近距離跟隨。WASD 或方向鍵按畫面方向移動，按住 Shift 可以跑步。拖曳畫面環顧街景，滾輪調整遠近。'),
-    paragraph('停下腳步或沿郵路自動步行時，鏡頭會慢慢回到身後；拖曳後會先留一點時間讓你看風景。右下角 ↺ 可隨時回到人物身後。'),
-    paragraph('手機用畫面左下角的搖桿移動，直接拖動畫面轉向。走近人物後，按 E、空格或畫面上的對話鍵。'),
-    paragraph('沿着地面的光點，或跟隨左上角的方向箭嘴。開始下一件事前，也可以離開路線發掘街坊故事。'),
-    paragraph('點選「地標」查看兩岸景點並請它帶路。跨岸時先走到天星碼頭，按 E 或點乘船按鈕。'),
-    paragraph('按「沿郵路走」可以自動跟着路線步行。按移動鍵、搖桿或「停下來看看」即可停下；到了碼頭仍要親自登船。已送達的信可在手記重讀。'),
+  openPanel('操作', '走走，聊聊', [
+    paragraph('按住畫面並拖動，郵差會朝那個方向走。也可以使用 WASD 或方向鍵。'),
+    paragraph('空格跳一下。走近街坊後，點人物、對話泡泡或按 E 聊天；對話中按 E、空格或箭頭繼續。'),
+    paragraph('右上角是送信清單，右下角可以開關音樂與音效、換衣服和做表情。Tab 開關清單，Esc 關閉視窗。'),
+    paragraph('到了天星碼頭，點乘船按鈕就能渡過維港。'),
   ], [
     button('知道了', () => panel.close(), 'primary'),
     ...(state.started ? [button('重新開始', confirmReset)] : []),
   ]);
+}
+
+function showOutfits() {
+  const listing = document.createElement('div');
+  listing.className = 'outfit-list';
+  for (const [part, label] of [['hair', '髮型'], ['top', '上衣'], ['bottom', '下裝'], ['shoes', '鞋子']]) {
+    const row = document.createElement('div');
+    row.className = 'outfit-row';
+    const name = document.createElement('span');
+    name.textContent = label;
+    const value = document.createElement('output');
+    value.textContent = String(state.outfit[part] + 1);
+    function change(delta) {
+      const count = part === 'hair' ? 3 : 4;
+      state.outfit[part] = (state.outfit[part] + delta + count) % count;
+      value.textContent = String(state.outfit[part] + 1);
+      runtime?.setOutfit?.(state.outfit);
+      save();
+    }
+    const previous = button('‹', () => change(-1));
+    previous.setAttribute('aria-label', '上一款' + label);
+    const next = button('›', () => change(1));
+    next.setAttribute('aria-label', '下一款' + label);
+    row.append(name, previous, value, next);
+    listing.append(row);
+  }
+  openPanel('郵差', '換裝', [listing], [button('好了', () => panel.close(), 'primary')], { kind: 'wardrobe', conversationId: 'hero' });
+}
+
+function showEmotes() {
+  const choices = document.createElement('div');
+  choices.className = 'emoji-picker';
+  for (const [symbol, label] of [['♥', '喜歡'], ['😀', '開心'], ['😂', '大笑'], ['😮', '驚訝'], ['😢', '傷心'], ['😠', '生氣'], ['👍', '讚'], ['👋', '你好'], ['✨', '閃亮'], ['💩', '便便']]) {
+    const choice = button(symbol, () => { panel.close(); runtime?.emote?.(symbol); });
+    choice.setAttribute('aria-label', label);
+    choices.append(choice);
+  }
+  openPanel('', '表情', [choices], [], { kind: 'emotes', focusClose: true });
 }
 
 function confirmReset() {
@@ -566,19 +638,40 @@ function startWalking() {
   const saved = readSave();
   if (saved && (!savePending || saved.run !== state.run)) state = saved;
   lastPositionSent = state.position;
+  const firstStart = !state.started;
   active = true;
   state.started = true;
   lastFrame = null;
   runtime.setPosition(state.position);
   runtime.resetView();
+  runtime.setOutfit?.(state.outfit);
+  ambient.setEnabled(state.sound);
   sync();
   save();
   world.focus({ preventScroll: true });
+  if (firstStart) showDialogue('hero', '郵差', '未寄出的晚安', '碼頭的舊郵袋裏，躺着六封未送到的信。穿過唐樓、渡過維港，把街坊的晚安送回家。', [button('出發', () => panel.close(), 'primary')]);
 }
 
 function onFrame(frame) {
   if (!active || panel.open) return;
   lastFrame = frame;
+  const control = frame.pointerControl;
+  stick.hidden = !control;
+  if (control) {
+    stick.style.left = control.x - 44 + 'px';
+    stick.style.top = control.y - 44 + 'px';
+    const length = Math.max(26, Math.hypot(control.dx, control.dy));
+    stick.firstElementChild.style.transform = 'translate(' + control.dx / length * 26 + 'px,' + control.dy / length * 26 + 'px)';
+  }
+  const bubble = el('hero-emote');
+  bubble.hidden = !frame.emote || !frame.heroScreen?.visible;
+  if (!bubble.hidden) {
+    bubble.textContent = frame.emote.symbol;
+    bubble.style.left = frame.heroScreen.x + 'px';
+    bubble.style.top = frame.heroScreen.y - 24 - frame.emote.progress * 35 + 'px';
+    bubble.style.transform = 'translate(-50%, -100%) scale(' + (0.85 + Math.sin(Math.min(1, frame.emote.progress * 5) * Math.PI / 2) * 0.15) + ')';
+    bubble.style.opacity = String(Math.min(1, (1 - frame.emote.progress) * 4));
+  }
   updateGuidedWalk(frame.guidedWalk);
   if (frame.ferry) showCrossing(frame.ferry);
   const selected = navigationTarget(target(), frame.position);
@@ -589,6 +682,22 @@ function onFrame(frame) {
   }
   const inTransit = Boolean(frame.arrival || ferryRide);
   const byId = new Map(frame.waypoints.map((point) => [point.id, point]));
+  let localPlace = null;
+  let localDistance = Infinity;
+  for (const place of [...stops, ...HARBOUR_SITES]) {
+    const distance = byId.get(place.id)?.distance ?? Infinity;
+    if (distance < localDistance) { localDistance = distance; localPlace = place; }
+  }
+  const placeName = ferryRide ? '維多利亞港' : localPlace?.name ?? '香港小星球';
+  if (placeName !== currentPlaceName) {
+    currentPlaceName = placeName;
+    const district = ['尖沙咀', '油麻地', '維多利亞', '中環', '灣仔', '西九', '香港'].find(name => placeName.startsWith(name) && placeName.length > name.length);
+    const split = district?.length ?? (placeName.length > 4 ? Math.ceil(placeName.length / 2) : 2);
+    const lines = [placeName.slice(0, split), placeName.slice(split)].map(text => {
+      const line = document.createElement('span'); line.textContent = text; return line;
+    });
+    el('place-name').replaceChildren(...lines);
+  }
   const candidates = [stops[state.step], ...OPTIONAL_DISCOVERIES.filter(({ id }) => !state.found.includes(id)), ...docks.values()];
   if (sites.has(pinned) && !docks.has(pinned)) candidates.push(sites.get(pinned));
 
@@ -622,6 +731,12 @@ function onFrame(frame) {
   if (nearest) {
     el('interact-label').textContent = docks.has(nearest.id) ? ferryLabel(nearest)
       : nearest.person ? '跟' + nearest.person + '談談' : sites.has(nearest.id) ? '看看' + nearest.name : '看一看';
+    const point = byId.get(nearest.id);
+    interaction.hidden = !point?.visible;
+    if (point?.visible) {
+      interaction.style.left = point.x + 'px';
+      interaction.style.top = point.y + 'px';
+    }
   }
   updateFerryButton();
   for (const point of frame.waypoints) {
@@ -667,6 +782,8 @@ el('interact').addEventListener('click', interact);
 el('board-ferry').addEventListener('click', () => { if (nearbyDock) boardFerry(nearbyDock); });
 el('atlas').addEventListener('click', showAtlas);
 el('journal').addEventListener('click', showJournal);
+el('outfit').addEventListener('click', showOutfits);
+el('emote').addEventListener('click', showEmotes);
 el('help').addEventListener('click', showHelp);
 el('recenter').addEventListener('click', () => runtime.resetView());
 el('follow-route').addEventListener('click', () => {
@@ -676,6 +793,7 @@ el('follow-route').addEventListener('click', () => {
 });
 el('sound').addEventListener('click', () => {
   state.sound = !state.sound;
+  ambient.setEnabled(state.sound);
   tone([440, 659]);
   save({ soundOnly: true });
   updateLabels();
@@ -691,37 +809,34 @@ el('home').addEventListener('click', () => {
 });
 panel.addEventListener('close', () => {
   awaitingArrival = false;
+  runtime.setConversation?.(null);
   sync();
   if (active) world.focus({ preventScroll: true });
 });
-
-function aimJoystick(event) {
-  const rect = stick.getBoundingClientRect();
-  const dx = event.clientX - rect.left - rect.width / 2;
-  const dy = event.clientY - rect.top - rect.height / 2;
-  const scale = Math.max(27, Math.hypot(dx, dy));
-  stick.firstElementChild.style.transform = 'translate(' + dx / scale * 26 + 'px,' + dy / scale * 26 + 'px)';
-  runtime.setJoystick(dx / scale, dy / scale);
-}
-stick.addEventListener('pointerdown', (event) => {
-  if (pointer !== null) return;
-  pointer = event.pointerId;
-  stick.setPointerCapture(pointer);
-  aimJoystick(event);
-});
-stick.addEventListener('pointermove', (event) => { if (event.pointerId === pointer) aimJoystick(event); });
-for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
-  stick.addEventListener(type, (event) => {
-    if (event.pointerId !== pointer) return;
-    pointer = null;
-    stick.firstElementChild.style.transform = '';
-    runtime.setJoystick(0, 0);
-  });
-}
-window.addEventListener('pagehide', () => {
+window.addEventListener('keydown', event => {
+  if (event.repeat) return;
+  if (active && event.code === 'Tab' && !ferryRide) {
+    event.preventDefault();
+    if (panel.open) panel.close(); else showJournal();
+    return;
+  }
+  if (!panel.open || panel.dataset.kind !== 'dialogue' || !['KeyE', 'Space', 'Enter'].includes(event.code)) return;
+  const next = panel.querySelector('.advance');
+  if (next) {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    next.click();
+  }
+}, true);
+window.addEventListener('pagehide', event => {
+  if (event.persisted) ambient.pause(); else ambient.dispose();
   if (!active || !lastFrame) return;
   state.position = lastFrame.position;
   save();
 });
+window.addEventListener('pageshow', event => {
+  if (event.persisted && active) ambient.setEnabled(state.sound);
+});
 runtime.setPosition(state.position);
+runtime.setOutfit?.(state.outfit);
 sync();

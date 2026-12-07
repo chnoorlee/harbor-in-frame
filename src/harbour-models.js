@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createToonMaterial } from './toon-style.js';
+import { createToonMaterial, createInkEdges } from './toon-style.js';
 import { HARBOUR_SITES } from './harbour-sites.js';
 
 const ink='#324855';
@@ -351,7 +351,7 @@ export function addHarbourLandmarks(bind, place) {
   const finiteMaterials=new Map();
   const material=color=>{
     if(!finiteMaterials.has(color)) finiteMaterials.set(color,createToonMaterial({
-      color,side:THREE.DoubleSide,
+      color,side:THREE.DoubleSide,surface:'plaster',
     }));
     return finiteMaterials.get(color);
   };
@@ -374,6 +374,19 @@ export function addHarbourLandmarks(bind, place) {
   for(const {id,lon,lat,region} of HARBOUR_SITES) {
     if(!featured[id]) continue;
     const heading=region==='香港島'?Math.PI:0;
-    featured[id](bind(lon,lat,heading),place(lon,lat,heading),material);
+    const group=place(lon,lat,heading);
+    featured[id](bind(lon,lat,heading),group,material);
+    // Bespoke museum and terminal roofs are not in the instanced facade batch.
+    // Give their architectural folds the same sparse pen treatment.
+    const customSurfaces=[];
+    group.traverse(part=>{
+      if(!part.isMesh||part.geometry.type!=='BufferGeometry') return;
+      part.geometry.computeBoundingBox();
+      const size=part.geometry.boundingBox.getSize(new THREE.Vector3());
+      if(Math.max(size.x,size.y,size.z)<.8) return;
+      part.updateMatrix();
+      customSurfaces.push({parent:part.parent,ink:createInkEdges(part.geometry,[part.matrix],{opacity:.62,color:'#273b36',wobble:.004})});
+    });
+    for(const {parent,ink} of customSurfaces) parent.add(ink);
   }
 }
