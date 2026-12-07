@@ -17,7 +17,7 @@ function tower(draw, levels, tinted, lit) {
         const y=base+row;
         draw.box(shift,y,edge*(depth/2+.007),width*.97,.028,.034,ink);
         draw.box(shift+edge*(width/2+.011),y,0,.033,.028,depth*.97,ink);
-        if(Math.round(row*21)%3!==1) draw.box(shift+edge*width*.19,y+.063,edge*(depth/2+.029),width*.24,.077,.033,lit);
+        if(Math.round(row*21)%3!==1) draw.window(shift+edge*width*.19,y+.063,edge*(depth/2+.029),width*.24,.077,.033,lit);
       }
     }
     base+=height;
@@ -27,8 +27,17 @@ function tower(draw, levels, tinted, lit) {
 
 function ifc(draw) {
   draw.box(0,.17,0,2.15,.38,1.7,'#728787');
-  draw.box(0,.28,.75,1.93,.32,.57,'#aeb1a1');
+  draw.box(0,.46,.75,1.93,.86,.57,'#aeb1a1');
+  draw.box(0,.42,1.045,.66,.75,.035,'#375967');
+  for(const x of [-.68,.68]) draw.window(x,.47,1.048,.39,.64,.033,'#e3bb80');
+  draw.box(0,.91,.88,2.03,.08,.93,pale);
   const y=tower(draw,[[1.22,3.45,1.13],[1.15,1.08,1.02],[1.04,.70,.91],[.88,.42,.72]],'#6c8f9b','#e3bb80');
+  // Closely spaced silver ribs and the open crown distinguish IFC from the
+  // broad, horizontal bands of the surrounding residential towers.
+  for(const side of [-1,1]) {
+    for(const x of [-.43,-.215,0,.215,.43]) draw.box(x,2.08,side*.584,.026,3.96,.035,'#b7c9c1');
+    for(const x of [-.35,0,.35]) draw.box(x,4.52,side*.527,.024,1.31,.035,'#c1cec3');
+  }
   draw.box(0,y+.12,0,.78,.25,.65,glass);
   for(const x of [-.35,.35]) for(const z of [-.28,.28]) {
     draw.box(x,y+.32,z,.10,.63,.11,pale);
@@ -37,6 +46,9 @@ function ifc(draw) {
 
 function bankOfChina(draw, group, material) {
   draw.box(0,.14,0,1.96,.31,1.58,'#9aa990');
+  // The four glass planes are intentionally thin. An inset solid keeps the
+  // ground-level volume collidable without replacing the sloping silhouette.
+  draw.box(0,1.40,0,1.35,2.40,1.10,'#416d83');
   const steel='#b8d5ce';
   const vertices=[
     [-.85,.3,-.69],[.83,.3,-.69],[.83,.3,.69],[-.85,.3,.69],
@@ -62,8 +74,18 @@ function bankOfChina(draw, group, material) {
   };
   for(const side of [-1,1]) {
     const z=side*.705;
-    const diagonals=[[[-.83,.32,z],[.8,1.51,z]],[[.8,1.51,z],[-.83,2.71,z]],[[-.83,2.71,z],[.74,3.86,z]],[[.78,.32,z],[-.84,1.51,z]],[[-.84,1.51,z],[.79,2.69,z]],[[.79,2.69,z],[-.80,3.43,z]]];
-    for(const [a,b] of diagonals) beam(new THREE.Vector3(...a),new THREE.Vector3(...b),.045);
+    const bottom=[[-.82,.32,z],[.81,.32,z]];
+    const middle=[[-.82,1.48,z],[.72,1.48,z]];
+    const upper=[[-.82,2.60,z],[.65,2.60,z]];
+    for(const [low,high] of [[bottom,middle],[middle,upper]]) {
+      beam(new THREE.Vector3(...low[0]),new THREE.Vector3(...high[1]),.041);
+      beam(new THREE.Vector3(...low[1]),new THREE.Vector3(...high[0]),.041);
+    }
+    // Follow the actual asymmetric roof profile; no braces float above its
+    // shorter corner when seen from the harbour at a low camera angle.
+    const apex=side>0?[.49,4.92,z]:[.15,4.92,z];
+    beam(new THREE.Vector3(...upper[0]),new THREE.Vector3(...apex),.046);
+    beam(new THREE.Vector3(...upper[1]),new THREE.Vector3(...apex),.046);
   }
   draw.box(.19,5.32,-.53,.055,.89,.056,steel);
   draw.box(.43,5.39,.53,.052,1.05,.053,steel);
@@ -111,7 +133,7 @@ function convention(draw, group, material) {
   draw.box(0,.52,0,3.19,.75,1.91,'#78948f');
   for(const x of [-1.2,-.8,-.4,0,.4,.8,1.2]) {
     draw.box(x,.55,.98,.032,.65,.045,pale);
-    draw.box(x,.39,1.02,.28,.18,.052,brass);
+    draw.window(x,.39,1.02,.28,.18,.052,brass);
   }
   for(let layer=0;layer<3;layer++) {
     const points=[];
@@ -212,6 +234,10 @@ function westKowloon(draw, kind) {
     const roof=tower(draw,[[1.65,1.2,1.49],[1.53,3.71,1.29],[1.42,1.11,1.17],[1.27,.32,1.07]],'#4d7789','#d1c594');
     draw.box(0,roof+.10,0,1.26,.27,1.04,'#9aaead');
     for(const side of [-1,1]) draw.box(side*.56,roof-.16,.54,.049,.75,.042,'#c3c6b1');
+    for(const side of [-1,1]) {
+      for(const x of [-.58,-.29,0,.29,.58]) draw.box(x,3.16,side*.661,.021,3.72,.028,'#a5b8b3');
+      draw.box(side*.706,5.42,0,.031,1.0,1.18,'#9aafb1');
+    }
     return;
   }
   draw.box(0,.38,0,3.11,.55,1.47,'#697a73');
@@ -221,7 +247,7 @@ function westKowloon(draw, kind) {
     const x=(i-10.5)*.128;
     draw.box(x,1.116,.497,.029,1.12,.035,'#a2a48d');
     for(let row=0;row<4;row++) {
-      if((row+i)%4<2) draw.box(x+.060,.72+.24*row,.507,.078,.12,.029,['#b6ab83','#d39261','#788d7d'][i%3]);
+      if((row+i)%4<2) draw.window(x+.060,.72+.24*row,.507,.078,.12,.029,['#b6ab83','#d39261','#788d7d'][i%3]);
     }
   }
 }
@@ -272,7 +298,7 @@ function pier(draw, group, material, central) {
   draw.box(kiosk,.10,-.20,.64,.19,.74,'#9f8d73');
   draw.box(kiosk,.50,-.20,.57,.70,.66,'#d7c7a3');
   draw.box(kiosk,.44,.141,.46,.34,.028,'#426b5b');
-  draw.box(kiosk,.68,.145,.39,.16,.035,'#446d70');
+  draw.window(kiosk,.68,.145,.39,.16,.035,'#82998c');
   draw.box(kiosk,.58,.20,.51,.045,.14,'#b89463');
   draw.box(kiosk,.91,-.20,.69,.11,.79,'#48725e');
   draw.box(kiosk,.92,.22,.56,.09,.035,'#e0be7d');
@@ -347,6 +373,127 @@ function avenue(draw, group, material) {
   draw.box(sculptureX+.25,.49,.09,.14,.17,.17,'#c09460');
 }
 
+function hsbc(draw, group, material) {
+  const steel='#c8d0c3', shadow='#536d74', frame='#738991';
+  // An open, walkable banking plaza sits below three suspended office stacks.
+  // Keeping the floor explicit lets the shared ground sampler place shoes on it.
+  draw.box(0,.012,.12,3.54,.055,2.18,'#bcbda8',0,true);
+  const heights=[2.55,3.48,2.98];
+  for(const [column,x] of [-1.03,0,1.03].entries()) {
+    const h=heights[column];
+    draw.box(x,.92+h/2,0,.88,h,1.24,shadow);
+    draw.box(x,.94+h,0,.99,.11,1.39,steel);
+    for(let row=0;row<Math.floor(h/.22);row++) {
+      const y=1.03+row*.22;
+      for(const side of [-1,1]) {
+        draw.box(x,y,side*.638,.90,.037,.041,frame);
+        for(const offset of [-.27,0,.27]) {
+          const lit=(row+column+Math.round(offset*10))%3!==0;
+          const pane=lit?draw.window:draw.box;
+          pane(x+offset,y+.087,side*.642,.235,.10,.025,lit?'#dcc796':'#425d69');
+        }
+      }
+    }
+  }
+  const brace=(a,b,width=.046)=>{
+    const from=new THREE.Vector3(...a), to=new THREE.Vector3(...b);
+    const mesh=new THREE.Mesh(new THREE.BoxGeometry(width,from.distanceTo(to),width),material(steel));
+    mesh.position.copy(from).lerp(to,.5);
+    mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),to.sub(from).normalize());
+    mesh.name='hsbc-external-steel';
+    mesh.castShadow=true;
+    group.add(mesh);
+  };
+  for(const side of [-1,1]) {
+    const z=side*.72;
+    for(const x of [-1.55,-.515,.515,1.55]) {
+      const h=Math.abs(x)>1?3.68:4.55;
+      draw.box(x,h/2,z,.105,h,.13,steel);
+      draw.box(x,.19,z,.19,.35,.23,frame);
+    }
+    for(const y of [1.0,1.88,2.77,3.48]) {
+      draw.box(0,y,z,3.18,.073,.094,steel);
+      for(const x of [-1.03,0,1.03]) {
+        brace([x-.47,y+.03,z],[x,y+.39,z]);
+        brace([x,y+.39,z],[x+.47,y+.03,z]);
+      }
+    }
+  }
+  // The lion guardians are small silhouettes at the edge of the entrance,
+  // outside the clear central route through the raised atrium.
+  for(const x of [-1.33,1.33]) {
+    draw.box(x,.10,1.03,.31,.19,.38,'#9a947c');
+    draw.box(x,.29,1.00,.16,.26,.24,'#796d4d');
+    draw.drum(x,.45,1.08,.086,.086,.15,'#887956');
+    draw.box(x,.25,1.18,.22,.09,.16,'#887956');
+  }
+}
+
+function monsterBuilding(draw) {
+  const ground=.86, floor=.82;
+  const grey='#b6b7a2', dark='#415f63', warm='#dfc491';
+  // Five joined wings preserve the E-shaped massing and its two open courts.
+  // Narrow flats, patchwork paint and repeated window bays supply the detail;
+  // no signs or new interaction mechanics are needed to identify the building.
+  draw.box(0,.013,.20,3.69,.055,2.72,'#b8b6a1',0,true);
+  const wings=[
+    {x:-.85,z:-.91,w:1.70,d:.68,h:4.12,color:'#a7b5a4'},
+    {x:.85,z:-.91,w:1.70,d:.68,h:4.45,color:'#b5a291'},
+    {x:-1.36,z:.25,w:.68,d:2.17,h:4.12,color:'#b7a28f'},
+    {x:0,z:.10,w:.67,d:1.87,h:4.04,color:'#a6b7ac'},
+    {x:1.36,z:.25,w:.68,d:2.17,h:4.45,color:'#b5b09a'},
+  ];
+  for(const [index,b] of wings.entries()) {
+    draw.box(b.x,b.h/2,b.z,b.w,b.h,b.d,b.color);
+    draw.box(b.x,b.h+.044,b.z,b.w+.10,.088,b.d+.10,grey);
+    draw.box(b.x,.46,b.z+b.d/2+.017,b.w*.56,.78,.035,dark);
+    for(let row=0;row<4;row++) {
+      const y=ground+.36+row*floor;
+      if(y+.29>b.h) continue;
+      for(const side of [-1,1]) {
+        const count=Math.max(2,Math.round(b.w/.33));
+        for(let col=0;col<count;col++) {
+          const x=b.x+(col-(count-1)/2)*(b.w-.12)/count;
+          const z=b.z+side*(b.d/2+.025);
+          const lit=(index+row+col)%3!==0;
+          (lit?draw.window:draw.box)(x,y,z,(b.w-.14)/count*.72,.31,.028,lit?warm:dark);
+          draw.box(x,y-.19,z+side*.025,(b.w-.10)/count,.055,.10,grey);
+          if((col+row)%3===0) draw.box(x,y+.21,z+side*.032,.15,.10,.12,'#929e92');
+        }
+      }
+      if(index>=2) for(const side of [-1,1]) {
+        for(let col=0;col<4;col++) {
+          const x=b.x+side*(b.w/2+.022), z=b.z+(col-1.5)*.46;
+          const lit=(index+row+col)%4!==1;
+          (lit?draw.window:draw.box)(x,y,z,.027,.31,.29,lit?warm:dark);
+          draw.box(x+side*.03,y-.19,z,.10,.055,.38,grey);
+          if((col+row+index)%3===0) {
+            draw.box(x+side*.06,y+.21,z,.13,.10,.15,'#8c9c91');
+          }
+        }
+      }
+    }
+    for(const side of [-1,1]) draw.box(b.x+side*(b.w/2-.03),b.h/2,b.z+b.d/2+.048,.024,b.h-.10,.026,'#7e9188');
+    if(index>=2) {
+      draw.box(b.x,b.h+.16,b.z-.30,.36,.24,.34,'#9ba498');
+      draw.box(b.x,b.h+.29,b.z-.30,.40,.04,.38,'#c0bda4');
+    }
+  }
+  for(const [court,x] of [-.68,.68].entries()) {
+    draw.box(x,1.02,1.36,.67,.10,.40,court?'#7c9b8f':'#ad7970');
+    draw.box(x,.94,1.58,.67,.07,.035,'#dfc69a');
+    for(const side of [-1,1]) {
+      draw.box(x+side*.29,.49,1.35,.035,.98,.035,'#6f887c');
+    }
+    for(const row of [1,3]) {
+      draw.box(x,1.11+row*floor,.48,.55,.017,.018,'#738879');
+      for(const [i,color] of ['#c3a37c','#7c9c9d'].entries()) {
+        draw.box(x-.15+i*.25,1.02+row*floor,.48,.17,.19,.018,color);
+      }
+    }
+  }
+}
+
 export function addHarbourLandmarks(bind, place) {
   const finiteMaterials=new Map();
   const material=color=>{
@@ -370,6 +517,8 @@ export function addHarbourLandmarks(bind, place) {
     'central-pier':(draw,group,mat)=>pier(draw,group,mat,true),
     'tsim-sha-tsui-pier':(draw,group,mat)=>pier(draw,group,mat,false),
     'avenue-of-stars':avenue,
+    'hsbc-main-building':hsbc,
+    'monster-building':monsterBuilding,
   };
   for(const {id,lon,lat,region} of HARBOUR_SITES) {
     if(!featured[id]) continue;

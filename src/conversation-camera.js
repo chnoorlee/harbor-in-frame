@@ -4,16 +4,17 @@ import { CHARACTER_UNIT, BODY_HEIGHT, BODY_HALF_WIDTH, CAMERA_NEAR } from './cha
 const ELEVATIONS = [.13, .32, .58, .88, 1.12, 1.42];
 const YAW_OFFSETS = [0, .35, -.35, .7, -.7, 1.05, -1.05, 1.4, -1.4, 1.8, -1.8, 2.2, -2.2, 2.7, -2.7, Math.PI];
 const BODY_HEIGHTS = [.3, 1.1, 2.05].map(height => height * CHARACTER_UNIT);
+const SOLO_BODY_HEIGHTS = [.25, 1.1, 1.95].map(height => height * CHARACTER_UNIT);
 const BODY_ENDS = [0, BODY_HEIGHT];
 
 /** Frame both people above the paper dialogue; walls must not crop their bodies. */
-export function createConversationCamera(obstacles) {
+export function createConversationCamera(obstacles, { soloObstacles = obstacles } = {}) {
   const result = {
     focus: new Vector3(), eye: new Vector3(), rotation: new Quaternion(),
     distance: 0, minDistance: 0, fov: 48, clear: false, elevation: .13, yaw: 0,
   };
   const up = new Vector3(), heroUp = new Vector3(), otherUp = new Vector3();
-  const across = new Vector3(), back = new Vector3(), right = new Vector3(), vertical = new Vector3();
+  const across = new Vector3(), back = new Vector3(), right = new Vector3(), vertical = new Vector3(), bodySide = new Vector3();
   const focus = new Vector3(), eye = new Vector3(), point = new Vector3(), ray = new Vector3(), relative = new Vector3();
   const matrix = new Matrix4();
 
@@ -31,6 +32,7 @@ export function createConversationCamera(obstacles) {
 
   return {
     sample({ hero, other = null, normal, heading, aspect = 1.5 }) {
+      const viewObstacles = other ? obstacles : soloObstacles;
       const safeAspect = Math.max(.1, aspect);
       const portrait = MathUtils.clamp((1 - safeAspect) / .55, 0, 1);
       result.fov = MathUtils.lerp(48, 64, portrait);
@@ -86,7 +88,7 @@ export function createConversationCamera(obstacles) {
           }
           minDistance += .035 * CHARACTER_UNIT;
           const desiredDistance = Math.max((other ? 4.3 : 3.8) * CHARACTER_UNIT, minDistance);
-          const available = obstacles.constrainDistance(focus, back, desiredDistance);
+          const available = viewObstacles.constrainDistance(focus, back, desiredDistance);
           // Collision can shorten a boom only while the complete people fit.
           const distance = available >= minDistance ? Math.min(desiredDistance, available) : desiredDistance;
           eye.copy(focus).addScaledVector(back, distance);
@@ -99,7 +101,18 @@ export function createConversationCamera(obstacles) {
               point.copy(actor).addScaledVector(actorUp, height);
               ray.subVectors(eye, point);
               const span = ray.length();
-              visibility = Math.min(visibility, obstacles.constrainDistance(point, ray, span) / span);
+              visibility = Math.min(visibility, viewObstacles.constrainDistance(point, ray, span) / span);
+            }
+            if (!other) {
+              bodySide.subVectors(eye, actor).crossVectors(actorUp, bodySide).normalize();
+              for (const height of SOLO_BODY_HEIGHTS) for (const width of [-BODY_HALF_WIDTH, 0, BODY_HALF_WIDTH]) {
+                point.copy(actor).addScaledVector(actorUp, height).addScaledVector(bodySide, width);
+                ray.subVectors(point, eye);
+                const span = ray.length();
+                // Inspect the full silhouette from the camera. Casting out of
+                // a foot or shoulder inside a facade incorrectly ignores it.
+                if (span > 1e-8) visibility = Math.min(visibility, viewObstacles.constrainDistance(eye, ray, span) / span);
+              }
             }
             relative.copy(actor).addScaledVector(actorUp, 1.3 * CHARACTER_UNIT).sub(focus);
             const projectedX = relative.dot(right) / ((distance - relative.dot(back)) * tangent * safeAspect);

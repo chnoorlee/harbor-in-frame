@@ -27,6 +27,7 @@ export function createCameraObstacles(scene, {
   minFaceSize = 0.65,
   minLength = 0.9,
   maxSize = 16,
+  ignoreInside = true,
 } = {}) {
   const colliders = [];
   const instance = new Matrix4();
@@ -114,9 +115,12 @@ export function createCameraObstacles(scene, {
       const oy = e[1] * focus.x + e[5] * focus.y + e[9] * focus.z + e[13];
       const oz = e[2] * focus.x + e[6] * focus.y + e[10] * focus.z + e[14];
       const { min, max } = box.bounds;
-      // The game permits walking through some architecture. A focus already
-      // inside a piece must be allowed to leave, rather than pinning the boom.
-      if (ox >= min.x && ox <= max.x && oy >= min.y && oy <= max.y && oz >= min.z && oz <= max.z) continue;
+      // The normal follow target may leave architecture containing it. A solo
+      // portrait opts out: an eye inside a small street object is never clear.
+      if (ox >= min.x && ox <= max.x && oy >= min.y && oy <= max.y && oz >= min.z && oz <= max.z) {
+        if (ignoreInside) continue;
+        return 0;
+      }
       const vx = e[0] * dx + e[4] * dy + e[8] * dz;
       const vy = e[1] * dx + e[5] * dy + e[9] * dz;
       const vz = e[2] * dx + e[6] * dy + e[10] * dz;

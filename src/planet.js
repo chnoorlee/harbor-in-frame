@@ -5,6 +5,7 @@ import { PLANET_STORY, OPTIONAL_DISCOVERIES } from './planet-story.js';
 import { createPlanetRuntime } from './planet-runtime.js';
 import { createAmbientAudio } from './ambient-audio.js';
 import { INTERACTION_DISTANCE } from './character-metrics.js';
+import { normalizeWeather } from './weather-state.js';
 
 const el = (id) => document.getElementById(id);
 const stage = el('stage');
@@ -39,7 +40,7 @@ let navTarget = null;
 let currentPlaceName = '';
 
 function freshState() {
-  return { run: 'first-voyage', step: 0, found: [], visited: [], mapVersion, position: positionAtStart, started: false, sound: false, outfit: { hair: 0, top: 0, bottom: 0, shoes: 0 } };
+  return { run: 'first-voyage', step: 0, found: [], visited: [], mapVersion, position: positionAtStart, started: false, sound: false, atmosphere: normalizeWeather(), outfit: { hair: 0, top: 0, bottom: 0, shoes: 0 } };
 }
 
 function readSave() {
@@ -66,6 +67,7 @@ function readSave() {
     }
     state.started = data.started === true || state.step > 0;
     state.sound = data.sound === true;
+    state.atmosphere = normalizeWeather(data.atmosphere);
     for (const part of ['hair', 'top', 'bottom', 'shoes']) {
       const count = part === 'hair' ? 3 : 4;
       if (Number.isInteger(data.outfit?.[part])) state.outfit[part] = ((data.outfit[part] % count) + count) % count;
@@ -237,7 +239,7 @@ function sync() {
   runtime?.setMode(panel.open ? 'paused' : active ? 'play' : 'intro');
   navTarget = navigationTarget(target(), lastFrame?.position ?? state.position);
   runtime?.setTarget(navTarget?.id ?? null);
-  runtime?.setFlags({ completed: stops.slice(0, state.step).map(({ id }) => id), beaconLit: state.step === stops.length, awaitingArrival, trail: false });
+  runtime?.setFlags({ completed: stops.slice(0, state.step).map(({ id }) => id), beaconLit: state.step === stops.length, awaitingArrival, trail: false, atmosphere: state.atmosphere });
   updateLabels();
 }
 
@@ -560,8 +562,39 @@ function showJournal() {
     button('繼續走', () => panel.close(), 'primary'),
     ...(state.step === stops.length ? [button('重看晚歸的船靠岸', watchArrival)] : []),
     button('操作', showHelp),
+    button('時段與天氣', showWeather),
     button('回到開始', () => { panel.close(); el('home').click(); }),
   ], { focusClose: true });
+}
+
+function showWeather() {
+  const settings = document.createElement('div');
+  settings.className = 'weather-settings';
+  for (const [key, label, options] of [
+    ['time', '時段', [['story','隨郵路入夜'],['day','白晝'],['dusk','黃昏'],['night','夜晚']]],
+    ['weather', '天氣', [['clear','晴朗'],['rain','細雨']]],
+  ]) {
+    const group = document.createElement('fieldset');
+    const legend = document.createElement('legend');
+    legend.textContent = label;
+    const controls = options.map(([value, title]) => {
+      const control = button(title, () => {
+        state.atmosphere = {...state.atmosphere, [key]:value};
+        for (const item of controls) item.setAttribute('aria-pressed', String(item.dataset.value === value));
+        sync();
+        save({report:true});
+      });
+      control.dataset.value = value;
+      control.setAttribute('aria-pressed', String(state.atmosphere[key] === value));
+      return control;
+    });
+    group.append(legend, ...controls);
+    settings.append(group);
+  }
+  openPanel('維港', '時段與天氣', [paragraph('隨着六封信送達，黃昏漸漸變成港灣的夜晚。也可以選一個喜歡的時段，留在這裏走走。'),settings], [
+    button('回到街上', () => panel.close(), 'primary'),
+    button('送信清單', showJournal),
+  ], {focusClose:true});
 }
 
 function showHelp() {
@@ -570,6 +603,7 @@ function showHelp() {
     paragraph('空格跳一下。走近街坊後，點人物、對話泡泡或按 E 聊天；對話中按 E、空格或箭頭繼續。'),
     paragraph('右上角是送信清單，右下角可以開關音樂與音效、換衣服和做表情。Tab 開關清單，Esc 關閉視窗。'),
     paragraph('到了天星碼頭，點乘船按鈕就能渡過維港。'),
+    paragraph('送信清單裏的「時段與天氣」可以切換白晝、黃昏、夜晚與細雨。'),
   ], [
     button('知道了', () => panel.close(), 'primary'),
     ...(state.started ? [button('重新開始', confirmReset)] : []),
@@ -617,7 +651,7 @@ function showEmotes() {
 function confirmReset() {
   openPanel('重新開始', '重新送一次晚安？', [paragraph('這會清除這趟郵路的送信進度、手記與位置。')], [
     button('重新開始', () => {
-      state = { ...freshState(), run: String(Date.now()) + '-' + Math.random().toString(36).slice(2), sound: state.sound };
+      state = { ...freshState(), run: String(Date.now()) + '-' + Math.random().toString(36).slice(2), sound: state.sound, atmosphere: state.atmosphere };
       active = false;
       pinned = null;
       nearest = null;
@@ -692,7 +726,7 @@ function onFrame(frame) {
   const placeName = ferryRide ? '維多利亞港' : localPlace?.name ?? '香港小星球';
   if (placeName !== currentPlaceName) {
     currentPlaceName = placeName;
-    const district = ['尖沙咀', '油麻地', '維多利亞', '中環', '灣仔', '西九', '香港'].find(name => placeName.startsWith(name) && placeName.length > name.length);
+    const district = ['尖沙咀', '油麻地', '維多利亞', '鰂魚涌', '中環', '灣仔', '西九', '香港'].find(name => placeName.startsWith(name) && placeName.length > name.length);
     const split = district?.length ?? (placeName.length > 4 ? Math.ceil(placeName.length / 2) : 2);
     const lines = [placeName.slice(0, split), placeName.slice(split)].map(text => {
       const line = document.createElement('span'); line.textContent = text; return line;

@@ -150,13 +150,18 @@ export function makeCast() {
     [.187,.011,.014,.019,.073,.091],
   ], 10);
   const nape = loft([
-    [-.172,.107,.021,.025,0,-.112], [-.15,.168,.027,.049,0,-.121],
+    [-.151,.107,.021,.025,0,-.112], [-.13,.168,.027,.049,0,-.121],
     [-.091,.19,.03,.071,0,-.116], [.017,.196,.052,.085,0,-.09],
     [.077,.177,.06,.08,0,-.085],
   ], 12);
+  const hairLock = loft([
+    [-.13,.004,.007,.007,.016,.008],[-.08,.032,.029,.033,.008,0],
+    [-.015,.052,.041,.046],[.054,.037,.033,.032],[.074,.013,.012,.013],
+  ], 8);
   const nose = loft([[-.045,.014,.012,.012,0,.012],[-.032,.029,.024,.02,0,.014],[-.012,.021,.023,.018],[.033,.011,.007,.009]],8);
-  const eye = patch([[-.046,-.002],[-.028,.015],[.002,.02],[.032,.011],[.045,-.003],[.019,-.014],[-.014,-.012]], .002);
-  const lid = patch([[-.049,0],[-.029,.021],[.003,.025],[.034,.016],[.048,-.002],[.035,.002],[.025,.009],[0,.014],[-.028,.01]],.003);
+  const eye = patch([[-.046,-.002],[-.027,.012],[.003,.016],[.032,.009],[.045,-.003],[.019,-.012],[-.014,-.011]], .002);
+  const lid = patch([[-.049,-.001],[-.028,.018],[.003,.021],[.034,.014],[.048,-.003],[.035,.001],[.025,.007],[0,.011],[-.027,.007]],.003);
+  const iris = patch([[-.013,.012],[-.004,.017],[.008,.013],[.014,.004],[.011,-.01],[-.005,-.014],[-.013,-.007]],.002);
   const brow = patch([[-.047,.001],[-.028,.015],[.015,.016],[.046,.004],[.039,-.003],[.006,.006],[-.026,.005]], .003);
   const ear = loft([[-.049,.009,.014],[-.033,.024,.023],[.005,.03,.026],[.04,.021,.021],[.048,.008,.008]],10);
   const upperArm = loft([[.048,.026,.035],[.029,.061,.067],[-.009,.088,.09],[-.063,.097,.095],[-.145,.093,.09],[-.231,.082,.079],[-.263,.084,.08]], 16);
@@ -183,6 +188,10 @@ export function makeCast() {
   const legLines = strokes([
     [-.071,-.279,.079],[-.014,-.302,.105],[-.014,-.302,.105],[.053,-.291,.086],
     [-.078,-.362,.055],[-.022,-.347,.096],
+  ]);
+  const trouserPocket = strokes([
+    [-.074,-.038,.099],[-.069,-.112,.108],[-.069,-.112,.108],[-.025,-.143,.123],
+    [.072,-.038,.098],[.066,-.084,.11],
   ]);
   const collar = patch([[-.11,.012],[-.081,-.054],[.004,-.019],[.082,-.054],[.11,.012],[.05,.034],[-.052,.034]], .013);
   const palmLines = strokes([
@@ -227,6 +236,7 @@ export function makeCast() {
     const hairMaterial = createToonMaterial({ color: hairColour });
     const shoeMaterial = createToonMaterial({ color: 0x42565a });
     const skinMaterial = createToonMaterial({ color: new THREE.Color(skin).lerp(new THREE.Color(0xe2bcb3), .22) });
+    const earMaterial = createToonMaterial({color:skinMaterial.color.clone().lerp(new THREE.Color(0xa36b65),.22)});
     const root = new THREE.Group(), body = new THREE.Group(), head = new THREE.Group();
     root.name = postie ? 'little-postie' : 'neighbour-' + variant;
     body.name = 'body-pivot'; head.name = 'head';
@@ -238,24 +248,28 @@ export function makeCast() {
     piece(body, jacket, coatMaterial, [0,0,0], [1,1,1], true).name = 'jacket';
     piece(body, hips, pantsMaterial, [0,0,0], [1,1,1], true);
     piece(body, neck, skinMaterial);
-    piece(body, collar, cream, [0,1.53,.092], [1,1,1], true).rotation.x = -.18;
+    const baseCollar=piece(body, collar, cream, [0,1.53,.092], [1,1,1], true);
+    baseCollar.rotation.x = -.18;
     line(body, shirtLines);
     piece(head, face, skinMaterial, [0,0,0], [1,1,1], true).name = 'face';
     piece(head, nose, skinMaterial, [0,-.014,.142], [1,1,1]);
     for (const side of [-1,1]) {
       const e = piece(head, ear, skinMaterial, [side*.179,-.036,.012], [1,1,1], true);
       e.rotation.y = side*.17;
+      const innerEar=piece(head,ear,earMaterial,[side*.195,-.033,.023],[.48,.61,.42]);
+      innerEar.rotation.y=side*.36;
       const eyeGroup = new THREE.Group();
       eyeGroup.position.set(side*.084,.009,.141);
       eyeGroup.rotation.y = side*.12;
       head.add(eyeGroup);
       piece(eyeGroup, eye, 0xf4eade);
-      piece(eyeGroup, sphere, ink, [side*.003,.001,.003], [.016,.018,.004]);
+      piece(eyeGroup, iris, ink, [side*.002,0,.003]);
       piece(eyeGroup, lid, ink, [0,0,.003]);
-      piece(head, brow, variant === 'pier' ? cream : hairMaterial, [side*.084,.069,.141], [side,1,1]);
+      piece(head, brow, variant === 'pier' ? cream : hairMaterial, [side*.084,.062,.141], [side,1,1]).rotation.z=-side*.045;
     }
     line(head, strokes([
-      [-.028,-.108,.136],[.003,-.105,.141],[.003,-.105,.141],[.03,-.109,.135],
+      [-.029,-.103,.136],[-.007,-.108,.141],[-.007,-.108,.141],[.013,-.108,.14],
+      [.013,-.108,.14],[.029,-.101,.135],
       [-.009,-.123,.132],[.013,-.124,.133],
       [-.012,-.052,.167],[.012,-.055,.17],
     ]));
@@ -263,6 +277,14 @@ export function makeCast() {
     piece(head, fringeLeft, hairMaterial, [0,0,0], [1,1,1], true);
     piece(head, fringeRight, hairMaterial, [0,0,0], [1,1,1], true);
     piece(head, nape, hairMaterial, [0,0,0], [1,1,1], true);
+    for(const side of [-1,1]) {
+      const lock=piece(head,hairLock,hairMaterial,[side*.159,-.054,-.077],[.62,.67,.63],true);
+      lock.rotation.set(-.11,side*.44,-side*.42);
+    }
+    for(const [index,x] of [-.11,-.025,.083].entries()) {
+      const lock=piece(head,hairLock,hairMaterial,[x,-.09-(index===1?.007:0),-.174],[.60,.60+index*.025,.54],true);
+      lock.rotation.set(-.17,Math.PI,-.24+index*.17);
+    }
     line(head,strokes([[-.19,-.108,-.13],[-.174,-.146,-.16],[.184,-.099,-.143],[.168,-.146,-.163],[-.08,.209,.089],[-.126,.178,.129]]));
 
     const hatGroup = new THREE.Group(), tiedHair = new THREE.Group();
@@ -330,6 +352,46 @@ export function makeCast() {
       }
     }
 
+    // The existing four top choices also change tailoring. The same rig and
+    // palette serve a tee, a trimmed jacket, a summer shirt and a harbour coat.
+    const topDetails=postie?Array.from({length:4},(_,index)=>{
+      const group=new THREE.Group();
+      group.name='postie-top-'+index;
+      group.visible=index===0;
+      body.add(group);
+      return group;
+    }):[];
+    const sleeveLayers=[];
+    if(postie) {
+      const pocket = patch([[-.052,.041],[.052,.041],[.049,-.032],[0,-.052],[-.049,-.032]],.006);
+      const flap = patch([[-.057,.018],[.057,.018],[.049,-.013],[0,-.024],[-.049,-.013]],.006);
+      const chestPatch=piece(topDetails[0],pocket,coatMaterial,[-.119,1.345,.149]);
+      chestPatch.rotation.y=-.19;
+      line(topDetails[0],strokes([[-.167,1.376,.142],[-.073,1.376,.157],[-.167,1.376,.142],[-.163,1.319,.145],[-.163,1.319,.145],[-.117,1.298,.155]]));
+
+      const hem=loft([[.953,.251,.155,.144],[.973,.249,.157,.145]],16);
+      piece(topDetails[1],hem,cream);
+      piece(topDetails[1],ribbon([[0,.977,.155],[0,1.2,.164],[0,1.41,.154],[0,1.50,.118]],.017),cream);
+      piece(topDetails[1],flap,cream,[-.126,1.359,.148]).rotation.y=-.21;
+      smallBox(topDetails[1],ink,[.007,.011,.003],[-.126,1.356,.157]);
+
+      for(const index of [2,3]) {
+        const details=topDetails[index];
+        piece(details,ribbon([[0,.975,.152],[0,1.2,.165],[0,1.40,.155],[0,1.49,.128]],.024),coatMaterial);
+        for(const y of [1.045,1.155,1.265,1.375]) {
+          piece(details,sphere,index===2?0x7e7b6e:cream,[.003,y,.169],[.007,.008,.003]);
+        }
+        const lapel=patch([[.025,.008],[.104,-.006],[.086,-.095],[.004,-.035]],.009);
+        for(const side of [-1,1]) {
+          piece(details,lapel,index===2?coatMaterial:cream,[0,1.523,.112],[side,1,1],true).rotation.y=side*.13;
+          const chest=piece(details,pocket,coatMaterial,[side*.126,1.31,.151]);
+          chest.rotation.y=side*.19;
+          piece(details,flap,index===2?coatMaterial:cream,[side*.126,1.351,.151]).rotation.y=side*.19;
+          line(details,strokes([[side*.177,1.345,.139],[side*.171,1.281,.145],[side*.171,1.281,.145],[side*.126,1.26,.16],[side*.126,1.26,.16],[side*.077,1.28,.161]]));
+        }
+      }
+    }
+
     const legs = [], knees = [], feet = [], arms = [], elbows = [];
     for (const side of [-1,1]) {
       const leg = new THREE.Group(), knee = new THREE.Group(), foot = new THREE.Group();
@@ -343,6 +405,7 @@ export function makeCast() {
       piece(leg,thigh,pantsMaterial,[0,0,0],[1,1,1],true);
       piece(knee,shin,pantsMaterial,[0,0,0],[1,1,1],true);
       line(leg,legLines);
+      line(leg,trouserPocket);
       line(knee,legLines);
       piece(knee,cylinder,cream,[0,-.367,0],[.066,.085,.064]);
       piece(foot,shoe,shoeMaterial,[0,0,0],[1,1,1],true);
@@ -362,6 +425,17 @@ export function makeCast() {
       const shortSleeve = postie || ['market','peak'].includes(variant);
       piece(elbow,shortSleeve ? lowerArm : longSleeve,shortSleeve ? skinMaterial : coatMaterial,[0,0,0],[1,1,1],true);
       if(!shortSleeve) piece(elbow,cylinder,cream,[0,-.231,0],[.072,.025,.064]);
+      if(postie) {
+        const layer=new THREE.Group(), trim=new THREE.Group();
+        layer.name='postie-long-sleeve';
+        trim.name='postie-sleeve-trim';
+        elbow.add(layer); layer.add(trim);
+        piece(layer,longSleeve,coatMaterial,[0,0,0],[1,1,1],true);
+        piece(trim,cylinder,cream,[0,-.229,0],[.075,.022,.069]);
+        line(layer,strokes([[-.072,-.102,.052],[-.021,-.124,.087],[.061,-.177,.044],[.023,-.158,.079]]));
+        layer.visible=false;
+        sleeveLayers.push(layer);
+      }
       const wrist = new THREE.Group();
       wrist.position.set(0,-.247,.004);
       wrist.rotation.set(-.09,side*.28,side*.045);
@@ -395,6 +469,9 @@ export function makeCast() {
         hatGroup.visible = outfit.hair === 0;
         tiedHair.visible = outfit.hair === 2;
         hairMaterial.color.setHex(outfit.hair === 2 ? 0x51413e : hairColour);
+        topDetails.forEach((group,index)=>{group.visible=index===outfit.top;});
+        sleeveLayers.forEach(layer=>{layer.visible=outfit.top===1||outfit.top===3;});
+        baseCollar.visible=outfit.top<2;
       }
       return {...outfit};
     }

@@ -11,6 +11,12 @@ ramp.minFilter = THREE.NearestFilter;
 ramp.generateMipmaps = false;
 ramp.needsUpdate = true;
 
+// One live world shares these uniforms across scenery, clothes and hair.
+const atmosphere = { value: new THREE.Vector3() };
+export function setToonAtmosphere(night, rain, dusk) {
+  atmosphere.value.set(night, rain, dusk);
+}
+
 export function createToonMaterial(options = {}) {
   const { surface = 'soft', ...parameters } = options;
   const material = new THREE.MeshToonMaterial({ gradientMap: ramp, ...parameters });
@@ -22,17 +28,24 @@ export function createToonMaterial(options = {}) {
   // animation background rather than glossy plastic or noisy photographic walls.
   material.onBeforeCompile = shader => {
     shader.uniforms.paintStrength = { value: strength };
+    shader.uniforms.paintAtmosphere = atmosphere;
     shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>
 varying vec3 vPaintPoint;
-varying float vPaintSeed;`);
+varying float vPaintSeed;
+varying float vNightGlow;
+#ifdef USE_INSTANCING
+attribute float nightGlow;
+#endif`);
     shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
 // Instance-local coordinates keep plaster attached to each wall, including
 // buildings laid radially over the planet. Moving vehicles do not crawl in grain.
 vec3 paintScale;
 #ifdef USE_INSTANCING
+  vNightGlow = nightGlow;
   paintScale = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
   vPaintSeed = dot(instanceMatrix[3].xyz, vec3(0.73, 1.17, 0.41));
 #else
+  vNightGlow = 0.0;
   paintScale = vec3(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz), length(modelMatrix[2].xyz));
   vPaintSeed = 0.0;
 #endif
@@ -40,6 +53,8 @@ vPaintPoint = position * paintScale;`);
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
 varying vec3 vPaintPoint;
 varying float vPaintSeed;
+varying float vNightGlow;
+uniform vec3 paintAtmosphere;
 uniform vec2 paintStrength;
 float paintHash(vec3 p) {
   p = fract(p * 0.1031);
@@ -88,10 +103,20 @@ float paintedLight = dot(paintedIrradiance, vec3(0.2126, 0.7152, 0.0722));
 float paintedAA = clamp(fwidth(paintedLight) * 0.6, 0.002, 0.012);
 float paintedTone = mix(0.56, 0.98, smoothstep(0.65 - paintedAA, 0.65 + paintedAA, paintedLight));
 reflectedLight.directDiffuse = material.diffuseColor * paintedTone;
+vec3 twilight = vec3(1.04, 0.94, 0.83);
+vec3 moonlight = mix(vec3(0.16, 0.23, 0.39), vec3(0.40, 0.49, 0.67), step(0.8, paintedTone));
+vec3 daylight = vec3(paintedTone) * mix(vec3(1.), twilight, paintAtmosphere.z * .32);
+vec3 paintedWeather = mix(daylight, moonlight, paintAtmosphere.x);
+paintedWeather *= mix(1.0, .84, paintAtmosphere.y);
+reflectedLight.directDiffuse = material.diffuseColor * paintedWeather;
+// Explicit window instances light up, without turning amber masonry into lamps.
+float lamplight = smoothstep(.12, .68, paintAtmosphere.x) * vNightGlow;
+reflectedLight.directDiffuse = mix(reflectedLight.directDiffuse, vec3(1.0, .66, .30), lamplight * .92);
 reflectedLight.indirectDiffuse = vec3(0.0);`
     );
   };
-  material.customProgramCacheKey = () => 'harbour-painted-cel-v4';
+  material.customProgramCacheKey = () => 'harbour-painted-cel-v5-weather';
+  material.defaultAttributeValues = { nightGlow: [0] };
   return material;
 }
 

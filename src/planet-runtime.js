@@ -12,6 +12,7 @@ import { createCameraObstacles } from './camera-obstacles.js';
 import { createStreetNavigation } from './street-navigation.js';
 import { createConversationCamera } from './conversation-camera.js';
 import { createInkRenderer } from './ink-renderer.js';
+import { splitMotionFrame, wallSlideCandidates, createWalkCycle } from './character-motion.js';
 import { CHARACTER_SCALE, CHARACTER_UNIT, STEP_HEIGHT, COLLISION_HEIGHT, COLLISION_RADIUS, NAVIGATION_RADIUS, CAMERA_NEAR, CAMERA_CLEARANCE, CAMERA_MIN_DISTANCE, FERRY_CAMERA_ELEVATION, WALK_SPEED, RUN_SPEED, INTERACTION_DISTANCE, RESIDENT_OFFSET } from './character-metrics.js';
 
 const { clamp, damp, lerp } = THREE.MathUtils;
@@ -61,7 +62,8 @@ export function createPlanetRuntime({ canvas, onFrame, onInteract, onFerryArriva
   const camera = new THREE.PerspectiveCamera(20, 1, CAMERA_NEAR, 320);
   const obstacles = createCameraObstacles(scene, { radius: CAMERA_CLEARANCE, minDistance: CAMERA_MIN_DISTANCE });
   const followSolver = createFollowSolver(obstacles);
-  const conversationCamera = createConversationCamera(obstacles);
+  const soloObstacles = createCameraObstacles(scene, { radius: CAMERA_CLEARANCE, minDistance: CAMERA_NEAR, minFaceSize: .12, minLength: .25, ignoreInside: false });
+  const conversationCamera = createConversationCamera(obstacles, { soloObstacles });
   const footProbe = new THREE.Vector3();
   function canWalk(radial, radius = COLLISION_RADIUS) {
     if (!landWalkable(radial)) return false;
@@ -146,8 +148,7 @@ export function createPlanetRuntime({ canvas, onFrame, onInteract, onFerryArriva
   let landed = null;
   let time = 0;
   let lastTime;
-  let stepPhase = 0;
-  let stepStrength = 0;
+  const walkCycle = createWalkCycle();
   let walkingSpeed = 0;
   const lastMove = new THREE.Vector2();
   let drag = null;
@@ -228,6 +229,7 @@ export function createPlanetRuntime({ canvas, onFrame, onInteract, onFerryArriva
     viewForward.copy(forward);
     movementForward.copy(forward);
     jumpHeight = jumpVelocity = walkingSpeed = 0;
+    walkCycle.reset();
     lastMove.set(0, 0);
     orientOnTarget = true;
     faceNextDelivery();
@@ -336,8 +338,11 @@ export function createPlanetRuntime({ canvas, onFrame, onInteract, onFerryArriva
   }
 
   window.addEventListener('resize', resize);
-  window.addEventListener('blur', clearInput);
-  document.addEventListener('visibilitychange', () => { if (document.hidden) clearInput(); });
+  window.addEventListener('blur', () => { clearInput(); lastTime = undefined; });
+  document.addEventListener('visibilitychange', () => {
+    lastTime = undefined;
+    if (document.hidden) clearInput();
+  });
   window.addEventListener('keydown', (event) => {
     if (mode !== 'play' || event.ctrlKey || event.altKey || event.metaKey) return;
     const element = event.target;
@@ -487,10 +492,9 @@ export function createPlanetRuntime({ canvas, onFrame, onInteract, onFerryArriva
       lastBlockedRefresh = time;
     }
     if (move.x && move.y) {
-      const xSpeed = speed * Math.abs(move.x);
-      const ySpeed = speed * Math.abs(move.y);
-      if (walkAlong(move.x, 0, xSpeed, delta, false)) return xSpeed;
-      if (walkAlong(0, move.y, ySpeed, delta, false)) return ySpeed;
+      for (const slide of wallSlideCandidates(move.x, move.y, speed)) {
+        if (walkAlong(slide.x, slide.y, slide.speed, delta, false)) return slide.speed;
+      }
     }
     walkingSpeed = 0;
     return 0;
@@ -525,9 +529,9 @@ export function createPlanetRuntime({ canvas, onFrame, onInteract, onFerryArriva
       lift += jumpHeight;
     }
 
-    stepStrength = damp(stepStrength, clamp(speed / WALK_SPEED, 0, 1), 15, delta);
-    stepPhase += delta * (speed > WALK_SPEED ? 15 : 10.8);
-    hero.pose(Math.sin(stepPhase) * stepStrength * (motionOff ? 0.28 : 0.59), 0);
+    hero.pose(walkCycle.advance(speed, delta, {
+      active: mode === 'play', grounded: jumpHeight <= .005, reducedMotion: motionOff,
+    }), 0);
     place(hero.root, normal, heading, lift);
 
     for (const [index, stop] of residents.entries()) {
@@ -712,15 +716,21 @@ export function createPlanetRuntime({ canvas, onFrame, onInteract, onFerryArriva
 
   resize();
   renderer.setAnimationLoop((timestamp) => {
-    const delta = lastTime === undefined ? 0 : clamp((timestamp - lastTime) / 1000, 0, 0.045);
+    const timing = splitMotionFrame(lastTime === undefined ? 0 : (timestamp - lastTime) / 1000);
+    const delta = timing.elapsed;
     lastTime = timestamp;
     time += delta;
     try {
       const motionOff = reducedMotion.matches || flags.motion === false;
-      updatePlayer(delta, motionOff);
+      // Keep one zero-time placement on the opening frame, then advance
+      // movement/collision in short steps even when a rendered frame is slow.
+      for (let step = 0; step < Math.max(1, timing.steps); step++) updatePlayer(timing.stepDelta, motionOff);
       updateCamera(delta, motionOff);
       const guidance = updateGuidance();
-      world.animate(time, { ...flags, motion: !motionOff, ferryArrival, ferryRide: ferry?.voyage.boat ?? null });
+      world.animate(time, {
+        ...flags, motion: !motionOff, ferryArrival, ferryRide: ferry?.voyage.boat ?? null,
+        actorPosition: hero.root.position, actorNormal: normal, playing: mode === 'play',
+      });
       inkRenderer.render(scene, camera);
       if (emoji && time - emoji.started > 2.8) emoji = null;
       onFrame?.({

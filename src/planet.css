@@ -143,3 +143,7 @@ button:disabled { cursor: wait; opacity: .55; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; }
 }
+.weather-settings fieldset { border: 0; padding: 8px 0 15px; margin: 0; display: flex; flex-wrap: wrap; gap: 9px; }
+.weather-settings legend { font-size: 15px; padding: 0 0 7px; opacity: .7; }
+.weather-settings button { padding: 9px 13px; }
+.weather-settings button[aria-pressed="true"] { background: #d6dfc4; box-shadow: inset 0 0 0 1.5px #516b5d; }

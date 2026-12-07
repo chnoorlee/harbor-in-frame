@@ -5,6 +5,7 @@ import { FERRY_DOCKS, HARBOUR_SITES, harbourShoreAt } from './harbour-sites.js';
 import { addHarbourLandmarks } from './harbour-models.js';
 import { addHarbourParks } from './harbour-parks.js';
 import { createToonMaterial, createInkEdges } from './toon-style.js';
+import { createHarbourAtmosphere } from './harbour-atmosphere.js';
 import { newspaperRack, stripedBag, produceCrate, bambooSteamer, eggWaffle, foldingStool } from './street-details.js';
 
 const radians = Math.PI / 180;
@@ -177,6 +178,7 @@ function addPaintedSky(scene) {
     sky.updateMatrixWorld();
   };
   scene.add(sky);
+  return sky.material.uniforms;
 }
 
 function trail(scene, directions, width, color, lift = .028) {
@@ -333,7 +335,7 @@ function makeBatch() {
   };
   const posed = new THREE.Object3D();
   const yaw = new THREE.Quaternion();
-  function part(anchor,rotation,shape,color,x,y,z,w,h,d,turn=0,detail=false,walkable=false) {
+  function part(anchor,rotation,shape,color,x,y,z,w,h,d,turn=0,detail=false,walkable=false,glow=0) {
     const key = shape + (detail ? '-details' : '');
     if (!groups.has(key)) groups.set(key,{shape,detail,items:[]});
     posed.position.set(x,y,z).applyQuaternion(rotation).add(anchor);
@@ -341,7 +343,7 @@ function makeBatch() {
     if (turn) posed.quaternion.multiply(yaw.setFromAxisAngle(north,turn));
     posed.scale.set(w,h,d);
     posed.updateMatrix();
-    groups.get(key).items.push([color,posed.matrix.clone(),walkable]);
+    groups.get(key).items.push([color,posed.matrix.clone(),walkable,glow]);
   }
   function bind(anchor,rotation) {
     return (...parts)=>part(anchor,rotation,...parts);
@@ -349,7 +351,9 @@ function makeBatch() {
   function flush(group) {
     const color=new THREE.Color();
     for(const {shape,detail,items} of groups.values()) {
-      const mesh=new THREE.InstancedMesh(geometry[shape],createToonMaterial({surface:['leaf','rock'].includes(shape)?'foliage':detail?'soft':'plaster'}),items.length);
+      const meshGeometry=geometry[shape].clone();
+      meshGeometry.setAttribute('nightGlow',new THREE.InstancedBufferAttribute(new Float32Array(items.map(item=>item[3])),1));
+      const mesh=new THREE.InstancedMesh(meshGeometry,createToonMaterial({surface:['leaf','rock'].includes(shape)?'foliage':detail?'soft':'plaster'}),items.length);
       for(let i=0;i<items.length;i++) {
         mesh.setColorAt(i,color.set(items[i][0]));
         mesh.setMatrixAt(i,items[i][1]);
@@ -456,9 +460,9 @@ function house(draw,width,depth,levels,palette,{awning=false, balcony=false, roo
       const x=(i+.5-cols*.5)*width/cols;
       box(dark,x,y-.012,depth*.5+.018,width/cols*.83,.37,.052,0,true);
       box(trim,x,y,depth*.5+.046,width/cols*.75,.32,.043,0,true);
-      box((i+j)%6===1?'#eac589':glass,x,y,depth*.5+.073,width/cols*.56,.235,.018,0,true);
+      box((i+j)%6===1?'#eac589':glass,x,y,depth*.5+.073,width/cols*.56,.235,.018,0,true,false,(i+j)%3!==0?1:0);
       box(trim,x,y,depth*.5+.088,.021,.24,.018,0,true);
-      box(glass,x,y,-depth*.5-.026,width/cols*.60,.235,.029,0,true);
+      box(glass,x,y,-depth*.5-.026,width/cols*.60,.235,.029,0,true,false,(i+j)%4===0?1:0);
       if(j>0) {
         box(trim,x,y-.18,depth*.5+.079,width/cols*.84,.065,.13,0,true);
         if((i+j)%2===0) {
@@ -469,8 +473,8 @@ function house(draw,width,depth,levels,palette,{awning=false, balcony=false, roo
     }
     for(let i=0;i<rows;i++) {
       const z=(i+.5-rows*.5)*depth/rows;
-      box((i+j)%7===1?'#e6bb83':glass,width*.5+.018,y,z,.039,.24,depth/rows*.62,0,true);
-      box(glass,-width*.5-.018,y,z,.039,.24,depth/rows*.62,0,true);
+      box((i+j)%7===1?'#e6bb83':glass,width*.5+.018,y,z,.039,.24,depth/rows*.62,0,true,false,(i+j)%3===1?1:0);
+      box(glass,-width*.5-.018,y,z,.039,.24,depth/rows*.62,0,true,false,(i+j)%3===1?1:0);
     }
     if(balcony&&j>0) {
       box(dark,0,y-.24,depth*.5+.18,width,.1,.43);
@@ -486,7 +490,7 @@ function house(draw,width,depth,levels,palette,{awning=false, balcony=false, roo
   if(shop) {
     box(dark,0,.29,depth*.5+.027,width*.85,.52,.07,0,true);
     for(const x of [-width*.29,width*.29]) {
-      box('#f0c782',x,.31,depth*.5+.074,width*.24,.35,.018,0,true);
+      box('#f0c782',x,.31,depth*.5+.074,width*.24,.35,.018,0,true,false,1);
       box(trim,x,.29,depth*.5+.087,.024,.39,.025,0,true);
     }
     const doorHeight=.75/FACADE_HEIGHT;
@@ -588,7 +592,8 @@ function populate(scene) {
   const siteBinder=(lon,lat,heading=0)=>{
     const local=bind(normalAt(lon,lat),heading);
     return {
-      box:(x,y,z,w,h,d,color,yaw=0)=>local('box',color,x,y,z,w,h,d,yaw,true),
+      box:(x,y,z,w,h,d,color,yaw=0,ground=false,glow=0)=>local('box',color,x,y,z,w,h,d,yaw,true,ground,glow),
+      window:(x,y,z,w,h,d,color,yaw=0)=>local('box',color,x,y,z,w,h,d,yaw,true,false,1),
       drum:(x,y,z,top,bottom,h,color)=>local('drum',color,x,y,z,top+bottom,h,top+bottom,0,true),
       taper:(x,y,z,sx,sy,sz,color)=>local('taper',color,x,y,z,sx,sy,sz,0,true),
       roof:(x,y,z,w,h,d,color,yaw=0)=>local('roof',color,x,y,z,w,h,d,yaw,true),
@@ -969,8 +974,8 @@ function vehicle(scene,type) {
     box(green,0,1.35,0,1.74,.11,.78);
     box(green,0,1.44,0,1.53,.08,.69);
     for(const y of [.61,1.11]) for(const side of [-1,1]) {
-      for(let j=0;j<6;j++) box(glass,(j-2.5)*.25,y,side*.337,.20,.218,.023,0,true);
-      for(const z of [-.17,.17]) box(glass,side*.837,y,z,.027,.224,.249,0,true);
+      for(let j=0;j<6;j++) box(glass,(j-2.5)*.25,y,side*.337,.20,.218,.023,0,true,false,1);
+      for(const z of [-.17,.17]) box(glass,side*.837,y,z,.027,.224,.249,0,true,false,1);
     }
     box('#e9ba7b',0,.28,.337,1.59,.08,.046,0,true);
     box(ink,0,1.52,0,.13,.14,.13,0,true);
@@ -1004,11 +1009,11 @@ function vehicle(scene,type) {
     box('#b48456',-.22,1.944,-1.02,.216,.023,.235,0,true);
     box('#d8c4a1',.138,1.836,-.602,.048,.28,.047,0,true);
     box('#b8a983',.138,1.927,-.600,.284,.039,.045,0,true);
-    box('#dfa962',0,1.08,1.369,.132,.13,.115,0,true);
+    box('#dfa962',0,1.08,1.369,.132,.13,.115,0,true,false,1);
     for(const side of [-1,1]) {
       for(const z of [-1.29,-1.05,-.81,-.57,-.33]) {
-        box(glass,side*.508,1.018,z,.037,.16,.176,0,true);
-        box(glass,side*.415,1.485,z,.038,.121,.167,0,true);
+        box(glass,side*.508,1.018,z,.037,.16,.176,0,true,false,1);
+        box(glass,side*.415,1.485,z,.038,.121,.167,0,true,false,1);
       }
       for(const z of [-.14,.19,.82,1.09,1.34]) {
         box(cream,side*.579,.908,z,.045,.29,.042,0,true);
@@ -1018,8 +1023,8 @@ function vehicle(scene,type) {
       box('#d4bc8a',side*.599,.814,.51,.15,.062,.60,0,true);
       box('#a26751',side*.611,.629,-.42,.024,.087,.535,0,true);
       box('#dfd4ad',side*.615,.649,-.42,.029,.032,.29,0,true);
-      box(glass,side*.21,1.045,-.184,.337,.201,.033,0,true);
-      box(glass,side*.18,1.49,-.403,.292,.155,.032,0,true);
+      box(glass,side*.21,1.045,-.184,.337,.201,.033,0,true,false,1);
+      box(glass,side*.18,1.49,-.403,.292,.155,.032,0,true,false,1);
     }
   }
   batch.flush(group);
@@ -1041,7 +1046,7 @@ export function createPlanetWorld(scene) {
   const fill=new THREE.DirectionalLight('#e9eddf',.28);
   fill.position.set(6,1,14);
   scene.add(ambient,key,rim,fill);
-  addPaintedSky(scene);
+  const sky=addPaintedSky(scene);
   addSurface(scene);
   infrastructure(scene);
   const beacon=populate(scene);
@@ -1062,6 +1067,7 @@ export function createPlanetWorld(scene) {
   const storyWake=ferryWake.clone(true);
   ferry.add(storyWake);
   const tram=vehicle(scene,'tram');
+  const atmosphere=createHarbourAtmosphere(scene,{sky,groundRadius,surfaceRadius});
   const station=normalAt(stops[1].lon,stops[1].lat);
   let dockProgress=0;
   let lastTime=0;
@@ -1076,6 +1082,7 @@ export function createPlanetWorld(scene) {
       dockProgress=0;
     }
     dockProgress=flags.motion===false||time===0?mooring:THREE.MathUtils.damp(dockProgress,mooring,.96,elapsed);
+    atmosphere.update(elapsed,flags);
     lights(phase,flags);
     water(phase);
     const track=offset(station,Math.sin(phase*.42)*5.1,2.92);
@@ -1101,5 +1108,5 @@ export function createPlanetWorld(scene) {
     }
   }
   animate(0);
-  return {animate,surfaceRadius,groundRadius,canWalk};
+  return {animate,surfaceRadius,groundRadius,canWalk,atmosphere};
 }

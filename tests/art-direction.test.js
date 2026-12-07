@@ -77,6 +77,34 @@ test('all neighbours and the postie keep valid poses and return exactly to rest'
   }
 });
 
+test('tailored outfit changes survive partial selections and leave other actors unchanged', () => {
+  const makeCharacter=makeCast();
+  const specs={coat:0xf0bd58,hat:0xc94c43,pants:0x286b66,skin:0xdda57b,accessory:'mail'};
+  const actor=makeCharacter(specs);
+  const neighbour=makeCharacter(castColors[1]);
+  const secondPostie=makeCharacter(specs);
+  const appearance=root=>{
+    root.updateMatrixWorld(true);
+    const parts=[];
+    root.traverseVisible(part=>{
+      if(part.isMesh&&part.material.color) parts.push([part.uuid,part.material.color.getHex(),...part.matrixWorld.elements]);
+    });
+    return parts;
+  };
+  const resting=appearance(actor.root), neighbourBefore=appearance(neighbour.root), secondBefore=appearance(secondPostie.root);
+  const restingMeshes=new Set(resting.map(([id])=>id));
+  assert.deepEqual(actor.setOutfit({hair:2,top:1,bottom:2,shoes:3}),{hair:2,top:1,bottom:2,shoes:3});
+  const tailored=appearance(actor.root);
+  assert.ok(tailored.some(([id])=>!restingMeshes.has(id)),'changing the top should change its visible tailoring as well as its colour');
+  assert.deepEqual(actor.setOutfit({top:2}),{hair:2,top:2,bottom:2,shoes:3},'changing a shirt must preserve hair, trousers and shoes');
+  assert.deepEqual(appearance(neighbour.root),neighbourBefore,'the neighbour shares geometry, never mutable clothing colours');
+  assert.deepEqual(appearance(secondPostie.root),secondBefore,'one postie changing outfit must not dress a second postie');
+  actor.pose(.59,.045,.4);
+  actor.setOutfit({hair:0,top:0,bottom:0,shoes:0});
+  actor.pose(0,0);
+  assert.deepEqual(appearance(actor.root),resting,'returning to the initial outfit and pose should restore its complete visible appearance');
+});
+
 test('walking soles stay above the local street and one foot supports every pose', () => {
   const actor = makeCast()({coat:0xf0bd58,hat:0xc94c43,pants:0x286b66,skin:0xdda57b,accessory:'mail'});
   const soles=[];

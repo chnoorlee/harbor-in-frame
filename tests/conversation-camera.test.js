@@ -1,14 +1,19 @@
-import { BODY_HEIGHT, STEP_HEIGHT, COLLISION_HEIGHT, NAVIGATION_RADIUS, CAMERA_NEAR, CAMERA_CLEARANCE, CAMERA_MIN_DISTANCE, RESIDENT_OFFSET } from '../src/character-metrics.js';
+import { CHARACTER_UNIT, BODY_HEIGHT, BODY_HALF_WIDTH, STEP_HEIGHT, COLLISION_HEIGHT, NAVIGATION_RADIUS, CAMERA_NEAR, CAMERA_CLEARANCE, CAMERA_MIN_DISTANCE, RESIDENT_OFFSET } from '../src/character-metrics.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PerspectiveCamera, Quaternion, Scene, Vector3 } from 'three';
+import { BoxGeometry, Mesh, MeshToonMaterial, PerspectiveCamera, Quaternion, Raycaster, Scene, Vector3 } from 'three';
 import { createConversationCamera } from '../src/conversation-camera.js';
-import { normalAt, stops } from '../src/planet-map.js';
+import { normalAt, stops, RADIUS } from '../src/planet-map.js';
 import { createPlanetWorld, canWalk, surfaceRadius } from '../src/planet-world.js';
 import { createCameraObstacles } from '../src/camera-obstacles.js';
 import { createStreetNavigation } from '../src/street-navigation.js';
 
 const openSpace = {constrainDistance: (_focus, _ray, distance) => distance};
+
+const soloObstaclesFor = scene => createCameraObstacles(scene, {
+  radius: CAMERA_CLEARANCE, minDistance: CAMERA_NEAR,
+  minFaceSize: .12, minLength: .25, ignoreInside: false,
+});
 
 function cameraFor(pose, aspect) {
   const camera = new PerspectiveCamera(pose.fov, aspect, CAMERA_NEAR, 320);
@@ -125,6 +130,81 @@ test('the actual market and hillside conversations cannot squeeze the camera ins
           assert.ok(point.y > -.95 && point.y < .95,
             `${stop.id}: body cropped at aspect ${aspect}, lift ${lift}, NDC y ${point.y}`);
         }
+      }
+    }
+  }
+});
+
+test('a wardrobe view cannot put its eye inside the small green letterbox', () => {
+  const normal = new Vector3(0, 1, 0), heading = new Vector3(0, 0, 1), hero = new Vector3(0, 18, 0);
+  const options = {hero, normal, heading, aspect: 16 / 9};
+  const oldPose = createConversationCamera(openSpace).sample(options);
+  const scene = new Scene();
+  // Match the actual street letterbox body, which is below navigation's
+  // minimum building size and can nevertheless fill a nearby camera view.
+  const letterbox = new Mesh(new BoxGeometry(.32, .64, .29), new MeshToonMaterial({color: '#326b57'}));
+  letterbox.position.copy(oldPose.eye);
+  scene.add(letterbox);
+  const obstacles = createCameraObstacles(scene, {radius: CAMERA_CLEARANCE, minDistance: CAMERA_MIN_DISTANCE});
+  const soloObstacles = soloObstaclesFor(scene);
+  assert.equal(obstacles.count, 0, 'the fix must not widen the walking collision table');
+  assert.equal(soloObstacles.count, 1);
+  assert.equal(soloObstacles.constrainDistance(oldPose.eye, heading, 1), 0, 'an eye inside a mailbox must be rejected');
+  const pose = createConversationCamera(obstacles, {soloObstacles}).sample(options);
+  assert.ok(pose.clear);
+  assert.equal(pose.elevation, .13, 'a nearby unobstructed angle keeps the low portrait view');
+  assert.ok(Math.abs(pose.yaw - oldPose.yaw) > .1);
+  const side = new Vector3().crossVectors(normal, pose.eye.clone().sub(hero)).normalize();
+  const raycaster = new Raycaster();
+  for (const height of [0, BODY_HEIGHT * .5, BODY_HEIGHT]) for (const width of [-BODY_HALF_WIDTH, 0, BODY_HALF_WIDTH]) {
+    const point = hero.clone().addScaledVector(normal, height).addScaledVector(side, width);
+    raycaster.set(pose.eye, point.clone().sub(pose.eye).normalize());
+    raycaster.far = pose.eye.distanceTo(point);
+    assert.equal(raycaster.intersectObject(letterbox).length, 0, 'real letterbox triangles must not hide feet, torso or head');
+  }
+});
+
+test('wardrobe portraits keep the full silhouette clear along the actual pier approach in either orientation', () => {
+  const previousDocument = globalThis.document;
+  globalThis.document = {createElement: () => ({getContext: () => ({fillRect() {}, strokeRect() {}, fillText() {}})})};
+  const scene = new Scene();
+  let world;
+  try { world = createPlanetWorld(scene); }
+  finally {
+    if (previousDocument === undefined) delete globalThis.document;
+    else globalThis.document = previousDocument;
+  }
+  const obstacles = createCameraObstacles(scene, {radius: CAMERA_CLEARANCE, minDistance: CAMERA_MIN_DISTANCE});
+  const soloObstacles = soloObstaclesFor(scene);
+  const feet = new Vector3();
+  const walkable = radial => canWalk(radial)
+    && obstacles.canOccupy(feet.copy(radial).multiplyScalar(Math.max(surfaceRadius(radial) + STEP_HEIGHT, world.groundRadius(radial))), radial, {radius: NAVIGATION_RADIUS, height: COLLISION_HEIGHT});
+  const streets = createStreetNavigation(walkable);
+  const start = streets.nearestWalkable(normalAt(-8.6, -17.6), 3.5);
+  const radial = normalAt(stops[0].lon, stops[0].lat);
+  const residentSide = new Vector3().crossVectors(new Vector3(0, 1, 0), radial).normalize();
+  const resident = radial.clone().multiplyScalar(Math.cos(RESIDENT_OFFSET)).addScaledVector(residentSide, Math.sin(RESIDENT_OFFSET));
+  resident.copy(streets.nearestWalkable(resident, 3) ?? resident);
+  const forward = resident.clone().addScaledVector(start, -resident.dot(start)).normalize();
+  const solver = createConversationCamera(obstacles, {soloObstacles});
+  for (const distance of [0, .7, 1.1, 1.3, 1.4, 1.5, 1.6]) {
+    const normal = start.clone().multiplyScalar(Math.cos(distance / RADIUS)).addScaledVector(forward, Math.sin(distance / RADIUS)).normalize();
+    assert.ok(walkable(normal));
+    const hero = normal.clone().multiplyScalar(world.groundRadius(normal));
+    for (const yaw of [-Math.PI, -2, -1, 0, 1, 2]) for (const aspect of [16 / 9, 390 / 844]) {
+      const heading = forward.clone().addScaledVector(normal, -forward.dot(normal)).normalize().applyAxisAngle(normal, yaw);
+      const pose = solver.sample({hero, normal, heading, aspect});
+      assert.ok(pose.clear, `${distance} / ${yaw} / ${aspect}: needs an unobstructed wardrobe view`);
+      const side = new Vector3().crossVectors(normal, pose.eye.clone().sub(hero)).normalize();
+      for (const height of [.25, 1.1, 1.95]) for (const width of [-BODY_HALF_WIDTH, 0, BODY_HALF_WIDTH]) {
+        const point = hero.clone().addScaledVector(normal, height * CHARACTER_UNIT).addScaledVector(side, width);
+        const ray = point.clone().sub(pose.eye), span = ray.length();
+        assert.ok(soloObstacles.constrainDistance(pose.eye, ray, span) >= span * .995, 'a lower leg or shoulder is obscured');
+      }
+      const camera = cameraFor(pose, aspect);
+      for (const height of [0, BODY_HEIGHT]) {
+        const point = hero.clone().addScaledVector(normal, height).project(camera);
+        assert.ok(Math.abs(point.x) < .92 && point.y > -.42 && point.y < .96, 'the full courier must remain above the panel');
       }
     }
   }
