@@ -138,6 +138,7 @@ export function createPlanetRuntime({ canvas, onFrame, onInteract, onFerryArriva
   let stepStrength = 0;
   let drag = null;
   let target = null;
+  let orientOnTarget = false;
   let routeTarget = null;
   let lastBlockedRefresh = -Infinity;
   let guideRoute = [];
@@ -194,8 +195,13 @@ export function createPlanetRuntime({ canvas, onFrame, onInteract, onFerryArriva
     routeTarget = null;
     temp.normalize();
     normal.copy(streets.nearestWalkable(temp, 5) ?? temp);
-    localNorth(normal, forward);
+    // Enter the street facing the next delivery, so the starting camera looks
+    // along the waterfront instead of being forced above the tower behind it.
+    forward.crossVectors(NORTH, normal).normalize();
+    if (forward.lengthSq() < 0.01) localNorth(normal, forward);
     heading.copy(forward);
+    orientOnTarget = true;
+    faceNextDelivery();
   }
 
   function setJoystick(x, y) {
@@ -216,6 +222,17 @@ export function createPlanetRuntime({ canvas, onFrame, onInteract, onFerryArriva
     const nextTarget = stopLocations.find((stop) => stop.id === id) ?? null;
     if (target !== nextTarget) guidedWalk = false;
     target = nextTarget;
+    faceNextDelivery();
+  }
+
+  function faceNextDelivery() {
+    if (!orientOnTarget || !target) return;
+    tangent.copy(target.walkRadial).addScaledVector(normal, -normal.dot(target.walkRadial));
+    if (tangent.lengthSq() > 1e-6) {
+      forward.copy(tangent).normalize();
+      heading.copy(forward);
+    }
+    orientOnTarget = false;
   }
 
   function setGuidedWalk(enabled) {
