@@ -14,6 +14,8 @@ import { createStreetNavigation } from './street-navigation.js';
 import { createConversationCamera } from './conversation-camera.js';
 import { createInkRenderer } from './ink-renderer.js';
 import { splitMotionFrame, wallSlideCandidates, createWalkCycle } from './character-motion.js';
+import { MOVEMENT_KEYS, createMovementKeys, createDragGesture } from './character-input.js';
+import { createCharacterLocomotion } from './character-locomotion.js';
 import { CHARACTER_SCALE, CHARACTER_UNIT, STEP_HEIGHT, COLLISION_HEIGHT, COLLISION_RADIUS, NAVIGATION_RADIUS, CAMERA_NEAR, CAMERA_CLEARANCE, CAMERA_MIN_DISTANCE, FERRY_CAMERA_ELEVATION, WALK_SPEED, RUN_SPEED, INTERACTION_DISTANCE, RESIDENT_OFFSET } from './character-metrics.js';
 
 const { clamp, damp, lerp } = THREE.MathUtils;
@@ -29,7 +31,6 @@ const ARRIVAL_SECONDS = 6.3;
 const FERRY_REACH = 2.35;
 const GUIDE_REFRESH = Math.cos(1.3 / RADIUS);
 const GUIDE_CORNER = Math.cos(0.04 / RADIUS);
-const DIRECTIONS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight']);
 
 function localNorth(normal, out) {
   const axis = Math.abs(normal.y) > 0.99 ? EAST : NORTH;
@@ -97,7 +98,8 @@ export function createPlanetRuntime({ canvas, onFrame, onInteract, onFerryArriva
   const temp = new THREE.Vector3();
   const move = new THREE.Vector2();
   const joystick = new THREE.Vector2();
-  const keys = new Set();
+  const keys = createMovementKeys();
+  const locomotion = createCharacterLocomotion();
   const raycaster = new THREE.Raycaster();
   const pointerNdc = new THREE.Vector2();
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -151,8 +153,6 @@ export function createPlanetRuntime({ canvas, onFrame, onInteract, onFerryArriva
   let time = 0;
   let lastTime;
   const walkCycle = createWalkCycle();
-  let walkingSpeed = 0;
-  const lastMove = new THREE.Vector2();
   let drag = null;
   let target = null;
   let orientOnTarget = false;
@@ -196,8 +196,7 @@ export function createPlanetRuntime({ canvas, onFrame, onInteract, onFerryArriva
 
   function clearInput() {
     keys.clear();
-    walkingSpeed = 0;
-    lastMove.set(0, 0);
+    locomotion.reset();
     joystick.set(0, 0);
     guidedWalk = false;
     releaseDrag();
@@ -232,9 +231,9 @@ export function createPlanetRuntime({ canvas, onFrame, onInteract, onFerryArriva
     heading.copy(forward);
     viewForward.copy(forward);
     movementForward.copy(forward);
-    jumpHeight = jumpVelocity = walkingSpeed = 0;
+    jumpHeight = jumpVelocity = 0;
+    locomotion.reset();
     walkCycle.reset();
-    lastMove.set(0, 0);
     orientOnTarget = true;
     faceNextDelivery();
   }
@@ -245,9 +244,9 @@ export function createPlanetRuntime({ canvas, onFrame, onInteract, onFerryArriva
 
   function setJoystick(x, y) {
     if (mode !== 'play' || ferry || !Number.isFinite(x) || !Number.isFinite(y)) return;
-    if (joystick.lengthSq() < .01) captureMovementHeading();
+    if (joystick.lengthSq() === 0 && (x || y) && !keys.active) captureMovementHeading();
     joystick.set(x, y).clampLength(0, 1);
-    if (joystick.lengthSq() > 0.01) { arrivalStart = null; guidedWalk = false; }
+    if (joystick.lengthSq() > 0) { arrivalStart = null; guidedWalk = false; }
   }
 
   function resetView() {
@@ -352,14 +351,14 @@ export function createPlanetRuntime({ canvas, onFrame, onInteract, onFerryArriva
     const element = event.target;
     if (element instanceof HTMLElement && (element.isContentEditable || element.matches('input, textarea, select'))) return;
     const code = event.code;
-    if (!ferry && (code === 'ShiftLeft' || code === 'ShiftRight')) keys.add(code);
-    if (DIRECTIONS.has(code)) {
+    if (!ferry && (code === 'ShiftLeft' || code === 'ShiftRight')) keys.press(code);
+    if (MOVEMENT_KEYS.has(code)) {
       event.preventDefault();
       if (ferry) return;
       arrivalStart = null;
       guidedWalk = false;
-      if (!keys.has(code)) captureMovementHeading();
-      keys.add(code);
+      const pressed = keys.press(code, { pointerActive: Boolean(drag && !drag.orbit) || joystick.lengthSq() > 0 });
+      if (pressed.started) captureMovementHeading();
       if (element !== canvas) canvas.focus({ preventScroll: true });
     }
     const spaceOnButton = code === 'Space' && element instanceof HTMLElement && element.closest('button, a, [role="button"]');
@@ -374,30 +373,30 @@ export function createPlanetRuntime({ canvas, onFrame, onInteract, onFerryArriva
       else if (!event.repeat) onInteract?.();
     }
   });
-  window.addEventListener('keyup', (event) => { if (keys.delete(event.code)) captureMovementHeading(); });
+  window.addEventListener('keyup', (event) => { keys.release(event.code); });
 
   canvas.addEventListener('pointerdown', (event) => {
     if (mode !== 'play' || drag || ![0, 2].includes(event.button)) return;
     arrivalStart = null;
     event.preventDefault();
     canvas.focus({ preventScroll: true });
-    captureMovementHeading();
     const orbit = event.button === 2;
+    if (!orbit && !keys.active && joystick.lengthSq() === 0) captureMovementHeading();
     if (orbit) { forward.copy(viewForward); followYaw = 0; lastOrbitTime = time; }
-    drag = { id: event.pointerId, x: event.clientX, y: event.clientY, startX: event.clientX, startY: event.clientY, moved: 0, orbit };
+    drag = { id: event.pointerId, x: event.clientX, y: event.clientY, startX: event.clientX, startY: event.clientY,
+      started: event.timeStamp, gesture: createDragGesture(event.clientX, event.clientY), orbit };
     canvas.setPointerCapture(event.pointerId);
   });
   canvas.addEventListener('pointermove', (event) => {
     if (mode !== 'play' || drag?.id !== event.pointerId) return;
-    drag.moved = Math.max(drag.moved, Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY));
     if (drag.orbit) {
       forward.applyAxisAngle(normal, (event.clientX - drag.x) * 0.005);
       pitch = clamp(pitch + (event.clientY - drag.y) * 0.004, MIN_ELEVATION, MAX_ELEVATION);
       lastOrbitTime = time;
     } else {
       guidedWalk = false;
-      joystick.set((event.clientX - drag.startX) / 65, (event.clientY - drag.startY) / 65).clampLength(0, 1);
-      if (joystick.length() < .12) joystick.set(0, 0);
+      const input = drag.gesture.update(event.clientX, event.clientY);
+      joystick.set(input.x, input.y);
     }
     drag.x = event.clientX;
     drag.y = event.clientY;
@@ -405,7 +404,8 @@ export function createPlanetRuntime({ canvas, onFrame, onInteract, onFerryArriva
   for (const eventName of ['pointerup', 'pointercancel', 'lostpointercapture']) {
     canvas.addEventListener(eventName, (event) => {
       if (drag?.id !== event.pointerId) return;
-      const tapped = eventName === 'pointerup' && !drag.orbit && drag.moved < 8;
+      if (eventName === 'pointerup' && !drag.orbit) drag.gesture.update(event.clientX, event.clientY);
+      const tapped = eventName === 'pointerup' && !drag.orbit && drag.gesture.canTap(event.timeStamp - drag.started);
       releaseDrag();
       if (tapped) tapWorld(event);
     });
@@ -432,12 +432,17 @@ export function createPlanetRuntime({ canvas, onFrame, onInteract, onFerryArriva
     viewForward.applyQuaternion(transport).normalize();
     movementForward.applyQuaternion(transport).normalize();
     heading.applyQuaternion(transport);
-    const turn = Math.atan2(temp.crossVectors(heading, facing).dot(normal), heading.dot(facing));
-    heading.applyAxisAngle(normal, turn * (1 - Math.exp(-16 * delta))).normalize();
+    locomotion.transport(transport);
+    // Walking has already turned before collision resolution. Ferry poses keep
+    // their own facing blend without applying a second turn to a walking step.
+    if (facing) {
+      const turn = Math.atan2(temp.crossVectors(heading, facing).dot(normal), heading.dot(facing));
+      heading.applyAxisAngle(normal, turn * (1 - Math.exp(-16 * delta))).normalize();
+    }
   }
 
-  function walkAlong(x, y, speed, delta, leavingWater) {
-    direction.copy(movementForward).multiplyScalar(y).addScaledVector(sideways, x).normalize();
+  function walkAlong(course, speed, delta, leavingWater) {
+    direction.copy(course).normalize();
     const arc = speed * delta / RADIUS;
     const cosine = Math.cos(arc);
     const sine = Math.sin(arc);
@@ -448,21 +453,18 @@ export function createPlanetRuntime({ canvas, onFrame, onInteract, onFerryArriva
       if (!obstacles.canOccupy(footProbe, nextNormal, { radius: COLLISION_RADIUS, height: COLLISION_HEIGHT })) return false;
     }
     tangent.copy(direction).multiplyScalar(cosine).addScaledVector(normal, -sine);
-    moveOnSphere(nextNormal, tangent, delta);
+    moveOnSphere(nextNormal, null, delta);
+    locomotion.accept(tangent, speed);
     return true;
   }
 
   function updateWalking(delta) {
-    const right = keys.has('KeyD') || keys.has('ArrowRight');
-    const left = keys.has('KeyA') || keys.has('ArrowLeft');
-    const down = keys.has('KeyS') || keys.has('ArrowDown');
-    const up = keys.has('KeyW') || keys.has('ArrowUp');
-    const running = keys.has('ShiftLeft') || keys.has('ShiftRight');
-    move.set(Number(right) - Number(left) + joystick.x, Number(up) - Number(down) - joystick.y).clampLength(0, 1);
+    const input = keys.read();
+    move.set(input.x + joystick.x, input.y - joystick.y).clampLength(0, 1);
     if (guidedWalk && target) {
       const remaining = Math.acos(clamp(normal.dot(target.walkRadial), -1, 1)) * RADIUS;
       if (remaining < 0.5) {
-        walkingSpeed = 0;
+        locomotion.stop();
         guidedWalk = false;
         return 0;
       }
@@ -471,22 +473,20 @@ export function createPlanetRuntime({ canvas, onFrame, onInteract, onFerryArriva
         routeTarget = target;
         routeOrigin.copy(normal);
       }
-      if (!guideRoute.length) { guidedWalk = false; return 0; }
+      if (!guideRoute.length) { guidedWalk = false; locomotion.stop(); return 0; }
       while (guideRoute.length > 1 && normal.distanceTo(guideRoute[0]) * RADIUS < 0.04) guideRoute.shift();
       tangent.copy(guideRoute[0]).addScaledVector(normal, -normal.dot(guideRoute[0])).normalize();
       sideways.crossVectors(movementForward, normal).normalize();
       move.set(tangent.dot(sideways), tangent.dot(movementForward)).normalize();
     }
-    const requestedSpeed = move.length() * (running && !guidedWalk ? RUN_SPEED : WALK_SPEED);
-    walkingSpeed = damp(walkingSpeed, requestedSpeed, requestedSpeed > walkingSpeed ? 18 : 26, delta);
-    if (move.lengthSq() > .001) lastMove.copy(move).normalize();
-    else move.copy(lastMove);
-    let speed = walkingSpeed;
-    if (guidedWalk && delta > 0) speed = Math.min(speed, Math.acos(clamp(normal.dot(guideRoute[0]), -1, 1)) * RADIUS / delta);
-    if (speed < 0.005) { walkingSpeed = 0; return 0; }
+    const requestedSpeed = move.length() * (input.running && !guidedWalk ? RUN_SPEED : WALK_SPEED);
     sideways.crossVectors(movementForward, normal).normalize();
+    direction.copy(movementForward).multiplyScalar(move.y).addScaledVector(sideways, move.x);
+    let speed = locomotion.advance({ input: direction, normal, heading, targetSpeed: requestedSpeed, delta });
+    if (guidedWalk && delta > 0) speed = Math.min(speed, Math.acos(clamp(normal.dot(guideRoute[0]), -1, 1)) * RADIUS / delta);
+    if (speed < 0.005) return 0;
     const leavingWater = !landWalkable(normal);
-    if (walkAlong(move.x, move.y, speed, delta, leavingWater)) { blockedSeconds = 0; return speed; }
+    if (walkAlong(locomotion.direction, speed, delta, leavingWater)) { blockedSeconds = 0; return speed; }
     if (guidedWalk) {
       blockedSeconds += delta;
       if (blockedSeconds > 1.2) guidedWalk = false;
@@ -495,12 +495,14 @@ export function createPlanetRuntime({ canvas, onFrame, onInteract, onFerryArriva
       routeTarget = null;
       lastBlockedRefresh = time;
     }
-    if (move.x && move.y) {
-      for (const slide of wallSlideCandidates(move.x, move.y, speed)) {
-        if (walkAlong(slide.x, slide.y, slide.speed, delta, false)) return slide.speed;
+    const slideX = locomotion.direction.dot(sideways), slideY = locomotion.direction.dot(movementForward);
+    if (Math.abs(slideX) > 1e-6 && Math.abs(slideY) > 1e-6) {
+      for (const slide of wallSlideCandidates(slideX, slideY, speed)) {
+        direction.copy(movementForward).multiplyScalar(slide.y).addScaledVector(sideways, slide.x);
+        if (walkAlong(direction, slide.speed, delta, false)) return slide.speed;
       }
     }
-    walkingSpeed = 0;
+    locomotion.stop();
     return 0;
   }
 
@@ -569,7 +571,8 @@ export function createPlanetRuntime({ canvas, onFrame, onInteract, onFerryArriva
         && playBlend > .995 && arrivalBlend < .005 && conversationBlend < .005 && ferryBlend < .005});
 
     // A held gesture keeps its transported movement basis while the low camera
-    // follows the courier into the turn. Releasing a key starts the next gesture.
+    // follows the courier into the turn. Releasing the whole chord permits a
+    // new gesture; Shift and intermediate key releases never rebase movement.
     if (mode === 'play' && !intro && !scenic && !drag?.orbit && time - lastOrbitTime > 1.2 && (guidedWalk || ferry || !motionOff)) {
       const turn = Math.atan2(temp.crossVectors(forward, heading).dot(normal), forward.dot(heading));
       const step = clamp(turn * (1 - Math.exp(-2.4 * delta)), -0.65 * delta, 0.65 * delta);
@@ -755,7 +758,7 @@ export function createPlanetRuntime({ canvas, onFrame, onInteract, onFerryArriva
         guidedWalk,
         heroScreen: frameHero(),
         emote: emoji ? { symbol: emoji.symbol, progress: (time - emoji.started) / 2.8 } : null,
-        pointerControl: drag && !drag.orbit && drag.moved >= 8 ? { x: drag.startX, y: drag.startY, dx: joystick.x * 42, dy: joystick.y * 42 } : null,
+        pointerControl: drag && !drag.orbit && drag.gesture.dragging ? { x: drag.startX, y: drag.startY, dx: joystick.x * 42, dy: joystick.y * 42 } : null,
         ferry: ferry ? { fromId: ferry.fromId, toId: ferry.toId, progress: ferry.progress } : null,
         ...guidance,
       });
