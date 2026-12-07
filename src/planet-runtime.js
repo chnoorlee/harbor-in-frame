@@ -1,11 +1,14 @@
 import { makeCast, castColors } from "./planet-characters.js";
 import * as THREE from 'three';
-import { findHarbourRoute, greatCircleLeg, sampleLeg } from './harbour-navigation.js';
+import { greatCircleLeg, sampleLeg } from './harbour-navigation.js';
 import { FERRY_DOCKS, HARBOUR_SITES } from './harbour-sites.js';
 import { createFerryVoyage } from './planet-ferry.js';
 import { RADIUS, normalAt, stops } from './planet-map.js';
 import { OPTIONAL_DISCOVERIES } from './planet-story.js';
 import { createPlanetWorld } from './planet-world.js';
+import { createFollowPose, FOLLOW_ELEVATION, MIN_ELEVATION, MAX_ELEVATION, visibleAboveGlobe } from './planet-camera.js';
+import { createCameraObstacles } from './camera-obstacles.js';
+import { createStreetNavigation } from './street-navigation.js';
 
 const { clamp, damp, lerp } = THREE.MathUtils;
 const NORTH = new THREE.Vector3(0, 1, 0);
@@ -15,13 +18,13 @@ const INTRO_NORMAL = normalAt(-22, -8);
 const INTRO_ROLL = new THREE.Matrix4().makeRotationZ(-0.19);
 const HARBOR_NORMAL = normalAt(10, -7);
 const SPAWN = normalAt(-8.6, -17.6);
-const PITCH = 0.59;
+const PITCH = FOLLOW_ELEVATION;
 const ARRIVAL_SECONDS = 6.3;
 const FERRY_REACH = 2.35;
-const WALK_SPEED = 7.8;
-const RUN_SPEED = 12.2;
-const GUIDE_REFRESH = Math.cos(0.36 / RADIUS);
-const GUIDE_CORNER = Math.cos(0.24 / RADIUS);
+const WALK_SPEED = 3.5;
+const RUN_SPEED = 6.1;
+const GUIDE_REFRESH = Math.cos(1.3 / RADIUS);
+const GUIDE_CORNER = Math.cos(0.04 / RADIUS);
 const DIRECTIONS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight']);
 
 function localNorth(normal, out) {
@@ -45,9 +48,19 @@ export function createPlanetRuntime({ canvas, onFrame, onInteract, onFerryArriva
     onError?.(error);
     return noRuntime;
   }
-  const canWalk = world.canWalk ?? (() => true);
+  const landWalkable = world.canWalk ?? (() => true);
 
-  const camera = new THREE.OrthographicCamera(-32, 32, 25, -25, 0.1, 240);
+  const camera = new THREE.PerspectiveCamera(20, 1, 0.12, 320);
+  const followPose = createFollowPose();
+  const obstacles = createCameraObstacles(scene);
+  const footProbe = new THREE.Vector3();
+  function canWalk(radial, radius = 0.20) {
+    if (!landWalkable(radial)) return false;
+    // Step over the existing low pavements; the torso capsule fits the miniature lanes.
+    footProbe.copy(radial).multiplyScalar(world.surfaceRadius(radial) + 0.45);
+    return obstacles.canOccupy(footProbe, radial, { radius });
+  }
+  const streets = createStreetNavigation((radial) => canWalk(radial, 0.22));
   const poseMatrix = new THREE.Matrix4();
   const transport = new THREE.Quaternion();
   const desiredOrbit = new THREE.Quaternion();
@@ -55,6 +68,10 @@ export function createPlanetRuntime({ canvas, onFrame, onInteract, onFerryArriva
   const lookDirection = new THREE.Vector3();
   const aim = new THREE.Vector3();
   const aimTarget = new THREE.Vector3();
+  const desiredEye = new THREE.Vector3();
+  const obstructionDirection = new THREE.Vector3();
+  const visibilityOrigin = new THREE.Vector3();
+  const visibilityRay = new THREE.Vector3();
   const normal = SPAWN.clone();
   const nextNormal = new THREE.Vector3();
   const forward = localNorth(normal, new THREE.Vector3());
@@ -78,14 +95,17 @@ export function createPlanetRuntime({ canvas, onFrame, onInteract, onFerryArriva
 
   const stopLocations = [...stops, ...OPTIONAL_DISCOVERIES, ...HARBOUR_SITES].map((stop, index) => {
     const radial = normalAt(stop.lon, stop.lat);
-    if (!stop.person) return { ...stop, radial };
+    const approach = stop.type === 'ferry' ? normalAt(stop.lon, stop.lat + (stop.bank === 'island' ? -3.2 : 3.2)) : radial;
+    const walkRadial = streets.nearestWalkable(approach, 3.5) ?? radial;
+    if (!stop.person) return { ...stop, radial, walkRadial };
     const side = new THREE.Vector3().crossVectors(NORTH, radial).normalize();
     const offset = stops.includes(stop) ? 0.072 : 0.0;
     const residentRadial = radial.clone().multiplyScalar(Math.cos(offset)).addScaledVector(side, Math.sin(offset));
+    residentRadial.copy(streets.nearestWalkable(residentRadial, 3.0) ?? residentRadial);
     const actor = makeCharacter({ ...castColors[index % castColors.length], scale: 0.89 });
     const actorForward = localNorth(residentRadial, new THREE.Vector3()).negate();
     scene.add(actor.root);
-    return { ...stop, radial, residentRadial, actor, actorForward };
+    return { ...stop, radial, walkRadial, residentRadial, actor, actorForward };
   });
   const residents = stopLocations.filter((stop) => stop.actor);
 
@@ -102,6 +122,9 @@ export function createPlanetRuntime({ canvas, onFrame, onInteract, onFerryArriva
   let pitch = PITCH;
   let zoom = 1;
   let currentZoom = 1;
+  let boomDistance = 8.6;
+  let clearancePitch = PITCH;
+  let lastOrbitTime = -Infinity;
   let playBlend = 0;
   let arrivalBlend = 0;
   let arrivalStart = null;
@@ -142,6 +165,7 @@ export function createPlanetRuntime({ canvas, onFrame, onInteract, onFerryArriva
     if (!drag) return;
     const id = drag.id;
     drag = null;
+    lastOrbitTime = time;
     if (canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
   }
 
@@ -168,7 +192,8 @@ export function createPlanetRuntime({ canvas, onFrame, onInteract, onFerryArriva
     ferry = null;
     guidedWalk = false;
     routeTarget = null;
-    normal.copy(temp).normalize();
+    temp.normalize();
+    normal.copy(streets.nearestWalkable(temp, 5) ?? temp);
     localNorth(normal, forward);
     heading.copy(forward);
   }
@@ -181,9 +206,10 @@ export function createPlanetRuntime({ canvas, onFrame, onInteract, onFerryArriva
 
   function resetView() {
     arrivalStart = null;
-    localNorth(normal, forward);
+    forward.copy(heading);
     pitch = PITCH;
     zoom = 1;
+    lastOrbitTime = time;
   }
 
   function setTarget(id) {
@@ -216,8 +242,9 @@ export function createPlanetRuntime({ canvas, onFrame, onInteract, onFerryArriva
     const to = FERRY_DOCKS.find(({ id }) => id !== fromId);
     if (!from || !to) return false;
     const dock = stopLocations.find(({ id }) => id === fromId);
-    if (Math.acos(clamp(normal.dot(dock.radial), -1, 1)) * RADIUS > FERRY_REACH) return false;
-    const voyage = createFerryVoyage(from, to, normal, world.surfaceRadius);
+    if (Math.acos(clamp(normal.dot(dock.walkRadial), -1, 1)) * RADIUS > FERRY_REACH) return false;
+    const destinationDock = stopLocations.find(({ id }) => id === to.id);
+    const voyage = createFerryVoyage(from, to, normal, world.surfaceRadius, { fromLand: dock.walkRadial, toLand: destinationDock.walkRadial });
     ferry = { voyage, fromId, toId: to.id, progress: 0 };
     clearInput();
     return true;
@@ -256,12 +283,14 @@ export function createPlanetRuntime({ canvas, onFrame, onInteract, onFerryArriva
     event.preventDefault();
     canvas.focus({ preventScroll: true });
     drag = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    lastOrbitTime = time;
     canvas.setPointerCapture(event.pointerId);
   });
   canvas.addEventListener('pointermove', (event) => {
     if (mode !== 'play' || drag?.id !== event.pointerId) return;
-    forward.applyAxisAngle(normal, (event.clientX - drag.x) * 0.008);
-    pitch = clamp(pitch + (event.clientY - drag.y) * 0.006, 0.32, 0.98);
+    forward.applyAxisAngle(normal, (event.clientX - drag.x) * 0.005);
+    pitch = clamp(pitch + (event.clientY - drag.y) * 0.004, MIN_ELEVATION, MAX_ELEVATION);
+    lastOrbitTime = time;
     drag.x = event.clientX;
     drag.y = event.clientY;
   });
@@ -275,7 +304,7 @@ export function createPlanetRuntime({ canvas, onFrame, onInteract, onFerryArriva
     arrivalStart = null;
     event.preventDefault();
     const scale = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? viewport.height : 1;
-    zoom = clamp(zoom * Math.exp(-event.deltaY * scale * 0.0012), 0.74, 1.85);
+    zoom = clamp(zoom * Math.exp(-event.deltaY * scale * 0.0012), 0.72, 1.32);
   }, { passive: false });
   canvas.addEventListener('webglcontextlost', () => {
     renderer.setAnimationLoop(null);
@@ -313,25 +342,27 @@ export function createPlanetRuntime({ canvas, onFrame, onInteract, onFerryArriva
     const running = keys.has('ShiftLeft') || keys.has('ShiftRight');
     move.set(Number(right) - Number(left) + joystick.x, Number(up) - Number(down) - joystick.y).clampLength(0, 1);
     if (guidedWalk && target) {
-      const remaining = Math.acos(clamp(normal.dot(target.radial), -1, 1)) * RADIUS;
-      if (remaining < 1.0) {
+      const remaining = Math.acos(clamp(normal.dot(target.walkRadial), -1, 1)) * RADIUS;
+      if (remaining < 0.5) {
         guidedWalk = false;
         return 0;
       }
       if (target !== routeTarget || !guideRoute.length) {
-        guideRoute = findHarbourRoute(normal, target.radial, canWalk);
+        guideRoute = streets.findRoute(normal, target.walkRadial);
         routeTarget = target;
         routeOrigin.copy(normal);
       }
-      while (guideRoute.length > 1 && normal.distanceTo(guideRoute[0]) * RADIUS < 0.35) guideRoute.shift();
+      if (!guideRoute.length) { guidedWalk = false; return 0; }
+      while (guideRoute.length > 1 && normal.distanceTo(guideRoute[0]) * RADIUS < 0.04) guideRoute.shift();
       tangent.copy(guideRoute[0]).addScaledVector(normal, -normal.dot(guideRoute[0])).normalize();
       sideways.crossVectors(forward, normal).normalize();
       move.set(tangent.dot(sideways), tangent.dot(forward)).normalize();
     }
-    const speed = move.length() * (guidedWalk ? 4.6 : running ? RUN_SPEED : WALK_SPEED);
+    let speed = move.length() * (guidedWalk ? WALK_SPEED : running ? RUN_SPEED : WALK_SPEED);
+    if (guidedWalk && delta > 0) speed = Math.min(speed, Math.acos(clamp(normal.dot(guideRoute[0]), -1, 1)) * RADIUS / delta);
     if (speed < 0.001) return 0;
     sideways.crossVectors(forward, normal).normalize();
-    const leavingWater = !canWalk(normal);
+    const leavingWater = !landWalkable(normal);
     if (walkAlong(move.x, move.y, speed, delta, leavingWater)) { blockedSeconds = 0; return speed; }
     if (guidedWalk) {
       blockedSeconds += delta;
@@ -389,7 +420,7 @@ export function createPlanetRuntime({ canvas, onFrame, onInteract, onFerryArriva
   }
 
   function updateCamera(delta, motionOff) {
-    const cameraRate = motionOff ? 1 : 1 - Math.exp(-8 * delta);
+    const cameraRate = motionOff ? 1 : 1 - Math.exp(-12 * delta);
     playBlend = motionOff ? Number(!intro) : damp(playBlend, Number(!intro), 6.3, delta);
     currentZoom = damp(currentZoom, zoom, 14, delta);
     const arrivalElapsed = arrivalStart === null ? 0 : time - arrivalStart;
@@ -398,42 +429,98 @@ export function createPlanetRuntime({ canvas, onFrame, onInteract, onFerryArriva
     arrivalBlend = motionOff ? Number(scenic) : damp(arrivalBlend, Number(scenic), 5.6, delta);
     ferryBlend = motionOff ? Number(Boolean(ferry)) : damp(ferryBlend, Number(Boolean(ferry)), 4.4, delta);
 
+    // Recenter only after releasing manual movement, or while a route/boat steers.
+    // Chasing heading during held A/D would continually rotate the movement basis.
+    const manualMovement = [...DIRECTIONS].some((key) => keys.has(key)) || joystick.lengthSq() > 0.01;
+    if (mode === 'play' && !intro && !scenic && !drag && time - lastOrbitTime > 1.4 && (guidedWalk || ferry || (!manualMovement && !motionOff))) {
+      const turn = Math.atan2(temp.crossVectors(forward, heading).dot(normal), forward.dot(heading));
+      const step = clamp(turn * (1 - Math.exp(-2.4 * delta)), -0.65 * delta, 0.65 * delta);
+      forward.applyAxisAngle(normal, step).normalize();
+    }
+
+    const aspect = Math.max(0.1, viewport.width / Math.max(1, viewport.height));
+    const poseOptions = { position: hero.root.position, normal, forward, aspect, zoom: currentZoom, elevation: pitch, ferry: ferryBlend };
+    let follow = followPose.sample(poseOptions);
+    let desiredPitch = pitch;
+    let bestDistance = obstacles.constrainDistance(follow.focus, follow.back, follow.distance);
+    function bodyVisible(pose) {
+      visibilityOrigin.copy(hero.root.position).addScaledVector(normal, 0.35);
+      visibilityRay.subVectors(pose.eye, visibilityOrigin);
+      const length = visibilityRay.length();
+      return obstacles.constrainDistance(visibilityOrigin, visibilityRay, length) >= length - 0.05;
+    }
+    let clearBody = bodyVisible(follow);
+    // Look over nearby eaves before shortening the boom into the courier's head.
+    // This also lets an old save in a narrow alley open with a usable view.
+    for (let angle = pitch + 0.14; (!clearBody || bestDistance < follow.distance * 0.86) && angle <= MAX_ELEVATION + 0.14; angle += 0.14) {
+      const candidate = Math.min(angle, MAX_ELEVATION);
+      follow = followPose.sample({ ...poseOptions, elevation: candidate });
+      const available = obstacles.constrainDistance(follow.focus, follow.back, follow.distance);
+      const visible = bodyVisible(follow);
+      if (available > bestDistance + 0.08 || (visible && !clearBody && available > 3.2)) {
+        bestDistance = available; desiredPitch = candidate; clearBody = visible;
+      }
+    }
+    clearancePitch = desiredPitch > clearancePitch || motionOff ? desiredPitch : damp(clearancePitch, desiredPitch, 2.8, delta);
+    follow = followPose.sample({ ...poseOptions, elevation: Math.max(pitch, clearancePitch) });
+    const safeDistance = obstacles.constrainDistance(follow.focus, follow.back, follow.distance);
+    // Pull in immediately at an obstruction and ease back out once it clears.
+    boomDistance = safeDistance < boomDistance || motionOff ? safeDistance : damp(boomDistance, safeDistance, 3.5, delta);
+    follow.eye.copy(follow.focus).addScaledVector(follow.back, boomDistance);
+    let targetFov;
+
     if (intro) {
       lookFrom.copy(INTRO_NORMAL).applyAxisAngle(NORTH, motionOff ? 0 : Math.sin(time * 0.19) * 0.045);
       poseMatrix.lookAt(lookFrom, ORIGIN, NORTH).multiply(INTRO_ROLL);
       aimTarget.set(0, 0, 0);
+      targetFov = 20;
     } else if (scenic) {
       const sweep = motionOff ? 0 : lerp(0.11, -0.11, arrivalElapsed / ARRIVAL_SECONDS);
       lookFrom.copy(HARBOR_NORMAL).applyAxisAngle(NORTH, sweep);
       poseMatrix.lookAt(lookFrom, ORIGIN, NORTH);
       aimTarget.set(0, 0, 0);
+      targetFov = 24;
     } else {
-      lookFrom.copy(normal).multiplyScalar(Math.cos(pitch)).addScaledVector(forward, -Math.sin(pitch));
-      poseMatrix.lookAt(lookFrom, ORIGIN, normal);
-      aimTarget.copy(normal).multiplyScalar(RADIUS * lerp(0.72, 0.52, ferryBlend));
+      poseMatrix.lookAt(follow.eye, follow.focus, normal);
+      aimTarget.copy(follow.focus);
+      targetFov = follow.fov;
     }
 
     desiredOrbit.setFromRotationMatrix(poseMatrix);
-    camera.quaternion.slerp(desiredOrbit, cameraRate);
+    camera.quaternion.slerp(desiredOrbit, safeDistance < 3.2 && !intro && !scenic ? 1 : cameraRate);
     aim.lerp(aimTarget, cameraRate);
     lookDirection.set(0, 0, 1).applyQuaternion(camera.quaternion);
-    camera.position.copy(aim).addScaledVector(lookDirection, 88);
-
-    const aspect = Math.max(0.1, viewport.width / Math.max(1, viewport.height));
     const wide = clamp((viewport.width - 680) / 400, 0, 1) * clamp((aspect - 0.92) / 0.48, 0, 1);
     const introHeight = Math.max(49, 48 / aspect);
-    const playHeight = Math.max(34, 30 / aspect) * lerp(1, 1.12, ferryBlend) / currentZoom;
     const scenicHeight = Math.max(48, 44 / aspect);
-    const height = lerp(introHeight, lerp(playHeight, scenicHeight, arrivalBlend), playBlend);
-    const width = height * aspect;
-    const shiftX = width * wide * 0.16 * (1 - playBlend);
+    const introDistance = introHeight / (2 * Math.tan(THREE.MathUtils.degToRad(10)));
+    const scenicDistance = scenicHeight / (2 * Math.tan(THREE.MathUtils.degToRad(12)));
+    const distance = lerp(introDistance, lerp(boomDistance, scenicDistance, arrivalBlend), playBlend);
+    desiredEye.copy(aim).addScaledVector(lookDirection, distance);
+    // A transition between distant planet views and the courier stays above the globe.
+    temp.copy(desiredEye).normalize();
+    const minimumRadius = world.surfaceRadius(temp) + 0.45;
+    if (desiredEye.length() < minimumRadius) desiredEye.copy(temp).multiplyScalar(minimumRadius);
+    camera.position.copy(desiredEye);
+    if (playBlend > 0.995 && arrivalBlend < 0.005) {
+      obstructionDirection.subVectors(camera.position, follow.focus);
+      const actualDistance = obstructionDirection.length();
+      obstructionDirection.normalize();
+      const clearDistance = obstacles.constrainDistance(follow.focus, obstructionDirection, actualDistance);
+      if (clearDistance < 3.2 && safeDistance >= 3.2) {
+        // A lagging orbit can still sit behind the wall we just raised the boom over.
+        // Adopt the clear pose instead of squeezing the camera into the character.
+        camera.position.copy(follow.eye);
+        camera.quaternion.copy(follow.rotation);
+        aim.copy(follow.focus);
+      } else if (clearDistance < actualDistance) camera.position.copy(follow.focus).addScaledVector(obstructionDirection, clearDistance);
+    }
+
     const portraitCenter = clamp(0.128 + (225 + viewport.width * 0.4) / Math.max(1, viewport.height), 0.56, 0.70);
     const introShiftY = viewport.width <= 700 && aspect < 1 ? 0.50 - portraitCenter : 0.045 * (1 - wide);
-    const shiftY = height * lerp(introShiftY, 0, playBlend);
-    camera.left = -width / 2 - shiftX;
-    camera.right = width / 2 - shiftX;
-    camera.top = height / 2 - shiftY;
-    camera.bottom = -height / 2 - shiftY;
+    camera.fov = motionOff ? targetFov : damp(camera.fov, targetFov, 6.3, delta);
+    camera.aspect = aspect;
+    camera.setViewOffset(viewport.width, viewport.height, -viewport.width * wide * 0.16 * (1 - playBlend), viewport.height * introShiftY * (1 - playBlend), viewport.width, viewport.height);
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
   }
@@ -443,14 +530,15 @@ export function createPlanetRuntime({ canvas, onFrame, onInteract, onFerryArriva
     let bearing = 0;
     guide.visible = mode === 'play' && !ferry && arrivalStart === null && Boolean(target) && flags.trail !== false;
     if (target && !ferry) {
-      const cosine = clamp(normal.dot(target.radial), -1, 1);
+      const cosine = clamp(normal.dot(target.walkRadial), -1, 1);
       distance = Math.acos(cosine) * RADIUS;
-      if (target !== routeTarget || routeOrigin.dot(normal) < GUIDE_REFRESH
+      if (target !== routeTarget || (!guidedWalk && routeOrigin.dot(normal) < GUIDE_REFRESH)
         || (guideRoute.length > 1 && guideRoute[0].dot(normal) > GUIDE_CORNER)) {
-        guideRoute = findHarbourRoute(normal, target.radial, canWalk);
+        guideRoute = streets.findRoute(normal, target.walkRadial);
         routeOrigin.copy(normal);
         routeTarget = target;
       }
+      if (!guideRoute.length) { guide.visible = false; return { distance, bearing }; }
       const firstLeg = greatCircleLeg(normal, guideRoute[0]);
       tangent.copy(firstLeg.angle > 1e-5 ? firstLeg.direction : forward);
       sideways.crossVectors(forward, normal).normalize();
@@ -485,13 +573,16 @@ export function createPlanetRuntime({ canvas, onFrame, onInteract, onFerryArriva
   function frameWaypoints() {
     return stopLocations.map((stop) => {
       const { id, radial } = stop;
-      projected.copy(radial).multiplyScalar(world.surfaceRadius(radial) + 2.4).project(camera);
+      const markerNormal = stop.residentRadial ?? radial;
+      temp.copy(markerNormal).multiplyScalar(world.surfaceRadius(markerNormal) + 2.4);
+      const aboveHorizon = visibleAboveGlobe(camera.position, temp, RADIUS + 0.08);
+      projected.copy(temp).project(camera);
       return {
         id,
         x: viewport.left + (projected.x + 1) * viewport.width * 0.5,
         y: viewport.top + (1 - projected.y) * viewport.height * 0.5,
-        visible: radial.dot(lookDirection) > 0.04 && Math.abs(projected.x) < 1.06 && Math.abs(projected.y) < 1.06,
-        distance: Math.acos(clamp(normal.dot(radial), -1, 1)) * RADIUS,
+        visible: aboveHorizon && projected.z >= -1 && projected.z <= 1 && Math.abs(projected.x) < 1.02 && Math.abs(projected.y) < 1.02,
+        distance: Math.acos(clamp(normal.dot(stop.walkRadial), -1, 1)) * RADIUS,
       };
     });
   }

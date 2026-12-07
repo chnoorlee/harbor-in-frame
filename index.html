@@ -27,7 +27,7 @@
       <p>碼頭的舊郵袋裏，躺着六封未送到的信。<br>穿過唐樓、渡過維港，把街坊的晚安送回家。</p>
       <div class="intro-postmark" aria-label="六封信，一座城"><span aria-hidden="true">✉</span> 六封信，一座城 <small>LETTERS AFTER DUSK</small></div>
       <button id="start" class="primary" type="button" disabled><span id="start-label">正在準備星球</span><span aria-hidden="true">✉</span></button>
-      <div id="intro-controls"><kbd>WASD</kbd> 移動 <span>·</span> 拖曳轉動星球</div>
+      <div id="intro-controls"><kbd>WASD</kbd> 移動 <span>·</span> 第三人稱跟隨 <span>·</span> 拖曳環顧</div>
       <p id="error" role="alert" hidden>無法開啟 3D 場景。請重新整理，並使用支援 WebGL 2 的瀏覽器。</p>
     </section>
     <div id="crossing" hidden><span id="crossing-route" role="status"></span><progress id="crossing-progress" max="1" value="0" aria-label="渡海進度"></progress></div>
@@ -40,8 +40,8 @@
         <div id="compass"><span id="arrow" aria-hidden="true">↑</span><span id="distance"></span></div>
         <button id="follow-route" class="quiet" type="button" aria-pressed="false">沿郵路走</button>
       </div>
-      <button id="recenter" class="tool" type="button" title="回到角色的視角" aria-label="回到角色的視角">↺</button>
-      <div class="play-controls"><kbd>WASD</kbd> 移動 <span>·</span> <kbd>Shift</kbd> 跑步 <span>·</span> <kbd>E</kbd> 互動</div>
+      <button id="recenter" class="tool" type="button" title="回到人物身後" aria-label="回到人物身後">↺</button>
+      <div class="play-controls"><kbd>WASD</kbd> 移動 <span>·</span> <kbd>Shift</kbd> 跑步 <span>·</span> 拖曳環顧 <span>·</span> 滾輪遠近</div>
       <div id="mail-progress" aria-label="送信進度"></div>
     </section>
     <button id="interact" class="primary" type="button" hidden><kbd>E</kbd><span id="interact-label"></span></button>

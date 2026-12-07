@@ -862,6 +862,7 @@ function waterMarks(scene) {
 
 function vehicle(scene,type) {
   const group=new THREE.Group();
+  group.userData.cameraObstacle=false;
   const batch=makeBatch();
   const origin=batch.bind(new THREE.Vector3(),new THREE.Quaternion());
   const box=(...args)=>origin('box',...args);

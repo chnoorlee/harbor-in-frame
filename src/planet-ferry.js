@@ -21,10 +21,10 @@ function sampleLeg(leg, progress, point, facing) {
   facing.copy(leg.tangent).multiplyScalar(cosine).addScaledVector(leg.from, -sine);
 }
 
-export function createFerryVoyage(from, to, origin, surfaceRadius) {
+export function createFerryVoyage(from, to, origin, surfaceRadius, safeLandings = {}) {
   const departure = origin.clone();
-  const fromLand = normalAt(from.lon, from.lat);
-  const toLand = normalAt(to.lon, to.lat);
+  const fromLand = safeLandings.fromLand?.clone() ?? normalAt(from.lon, from.lat);
+  const toLand = safeLandings.toLand?.clone() ?? normalAt(to.lon, to.lat);
   const waterLeg = makeLeg(normalAt(from.berthLon, from.berthLat), normalAt(to.berthLon, to.berthLat));
   const approachLeg = makeLeg(departure, fromLand);
   const approachSeconds = approachLeg.angle * RADIUS / 4.4;
