@@ -1,8 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Box3, BoxGeometry, Matrix4, Quaternion, Vector3, NearestFilter } from 'three';
+import { Box3, BoxGeometry, Matrix4, PerspectiveCamera, Quaternion, Vector3, NearestFilter } from 'three';
 import { createToonMaterial, createInkEdges } from '../src/toon-style.js';
 import { makeCast, castColors } from '../src/planet-characters.js';
+import { createFollowSolver } from '../src/follow-camera-solver.js';
+import { createConversationCamera } from '../src/conversation-camera.js';
+import { normalAt } from '../src/planet-map.js';
+import { CHARACTER_SCALE, CHARACTER_UNIT, CAMERA_NEAR } from '../src/character-metrics.js';
 
 test('toon materials reuse one unfiltered ramp without sharing mutable clothing colours', () => {
   const coat = createToonMaterial({ color: '#f0bd58' });
@@ -124,5 +128,89 @@ test('walking soles stay above the local street and one foot supports every pose
       }
     }
     assert.ok(Math.abs(minimum-.012)<1e-6,`phase ${phase}: both feet float above the street`);
+  }
+});
+
+test('the rebuilt cast keeps shoe contact after runtime scaling and spherical placement', () => {
+  const makeCharacter = makeCast();
+  const specs = [
+    ...castColors.map(spec => ({...spec, scale: .89 * CHARACTER_UNIT})),
+    {coat:0xf0bd58,hat:0xc94c43,pants:0x286b66,skin:0xdda57b,accessory:'mail',scale:CHARACTER_SCALE},
+  ];
+  const point = new Vector3();
+  for (const spec of specs) {
+    const actor = makeCharacter(spec);
+    const soles = [];
+    actor.root.traverse(part => { if (part.name === 'shoe-sole') soles.push(part); });
+    assert.equal(soles.length, 2);
+    for (const [lon, lat] of [[0, 0], [37, 84], [-124, -79]]) {
+      const normal = normalAt(lon, lat);
+      actor.root.position.copy(normal).multiplyScalar(19);
+      actor.root.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), normal);
+      for (const [step, idle, gesture] of [[-.59, 0, 0], [0, 0, 0], [.59, .045, .5]]) {
+        actor.pose(step, idle, gesture);
+        actor.root.updateMatrixWorld(true);
+        let support = Infinity;
+        for (const sole of soles) {
+          const vertices = sole.geometry.attributes.position;
+          for (let i = 0; i < vertices.count; i++) {
+            point.fromBufferAttribute(vertices, i).applyMatrix4(sole.matrixWorld).sub(actor.root.position);
+            const height = point.dot(normal);
+            assert.ok(height >= -1e-7, `${actor.root.name}: a shoe goes beneath the spherical street`);
+            support = Math.min(support, height);
+          }
+        }
+        assert.ok(support < .02 * spec.scale, `${actor.root.name}: both shoes float after runtime scaling`);
+      }
+    }
+  }
+});
+
+test('the actual dressed courier fits the follow and wardrobe cameras in landscape and portrait', () => {
+  const actor = makeCast()({coat:0xf0bd58,hat:0xc94c43,pants:0x286b66,skin:0xdda57b,accessory:'mail',scale:CHARACTER_SCALE});
+  const openSpace = {constrainDistance: (_focus, _ray, distance) => distance};
+  const follow = createFollowSolver(openSpace), portrait = createConversationCamera(openSpace);
+  const matrix = new Matrix4(), point = new Vector3(), side = new Vector3();
+  for (const [lon, lat] of [[0, 0], [-29, 73]]) {
+    const normal = normalAt(lon, lat);
+    const heading = new Vector3(0, 1, 0).addScaledVector(normal, -normal.y).normalize();
+    side.crossVectors(normal, heading).normalize();
+    actor.root.position.copy(normal).multiplyScalar(19);
+    actor.root.quaternion.setFromRotationMatrix(matrix.makeBasis(side, normal, heading));
+    for (let outfit = 0; outfit < 4; outfit++) {
+      actor.setOutfit({hair:outfit % 3, top:outfit, bottom:outfit, shoes:outfit});
+      for (const [step, idle, gesture] of [[-.59, 0, 0], [0, 0, 0], [.59, 0, 0], [0, .045, .5]]) {
+        actor.pose(step, idle, gesture);
+        actor.root.updateMatrixWorld(true);
+        for (const aspect of [16 / 9, 390 / 844]) for (const kind of ['follow', 'wardrobe']) {
+          const pose = kind === 'follow'
+            ? follow.solve({position:actor.root.position, normal, forward:heading, aspect, zoom:1.32})
+            : portrait.sample({hero:actor.root.position, normal, heading, aspect});
+          const camera = new PerspectiveCamera(pose.fov, aspect, CAMERA_NEAR, 320);
+          camera.position.copy(pose.eye);
+          camera.quaternion.copy(pose.rotation);
+          camera.setViewOffset(aspect * 1000, 1000,
+            kind === 'follow' && aspect > 1 ? aspect * 110 : 0,
+            kind === 'wardrobe' ? 100 : 0, aspect * 1000, 1000);
+          camera.updateMatrixWorld();
+          let count = 0;
+          actor.root.traverseVisible(mesh => {
+            // Inspect drawn clothing/skin, omitting the ground shadow and the
+            // shader-expanded duplicate outline. No authored body ratios are
+            // required; the model must simply fit the real runtime camera.
+            if (!mesh.isMesh || !mesh.material.isMeshToonMaterial) return;
+            const vertices = mesh.geometry.attributes.position;
+            for (let i = 0; i < vertices.count; i++) {
+              point.fromBufferAttribute(vertices, i).applyMatrix4(mesh.matrixWorld).project(camera);
+              assert.ok(Number.isFinite(point.x + point.y + point.z), `${kind}: invalid model projection`);
+              assert.ok(Math.abs(point.x) < .99 && Math.abs(point.y) < .99 && point.z > -1 && point.z < 1,
+                `${kind} / ${aspect} / outfit ${outfit} / step ${step}: visible ${mesh.name || 'body'} geometry is cropped`);
+              count++;
+            }
+          });
+          assert.ok(count > 0, 'the model must have visible body geometry');
+        }
+      }
+    }
   }
 });

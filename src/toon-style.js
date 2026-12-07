@@ -20,7 +20,7 @@ export function setToonAtmosphere(night, rain, dusk) {
 export function createToonMaterial(options = {}) {
   const { surface = 'soft', ...parameters } = options;
   const material = new THREE.MeshToonMaterial({ gradientMap: ramp, ...parameters });
-  const strength = surface === 'plaster' ? new THREE.Vector2(0.12, 0.022)
+  const strength = surface === 'skin' ? new THREE.Vector2(0, 0) : surface === 'plaster' ? new THREE.Vector2(0.12, 0.022)
     : surface === 'foliage' ? new THREE.Vector2(0.045, 0.009)
     : surface === 'landscape' ? new THREE.Vector2(0.035, 0.008) : new THREE.Vector2(0.045, 0.012);
   material.userData.paintSurface = surface;
@@ -28,6 +28,7 @@ export function createToonMaterial(options = {}) {
   // animation background rather than glossy plastic or noisy photographic walls.
   material.onBeforeCompile = shader => {
     shader.uniforms.paintStrength = { value: strength };
+    shader.uniforms.paintShadow = { value: surface === 'skin' ? .74 : .56 };
     shader.uniforms.paintAtmosphere = atmosphere;
     shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>
 varying vec3 vPaintPoint;
@@ -55,6 +56,7 @@ varying vec3 vPaintPoint;
 varying float vPaintSeed;
 varying float vNightGlow;
 uniform vec3 paintAtmosphere;
+uniform float paintShadow;
 uniform vec2 paintStrength;
 float paintHash(vec3 p) {
   p = fract(p * 0.1031);
@@ -101,7 +103,7 @@ vec3 paintedIrradiance = (reflectedLight.directDiffuse * 0.60
   + reflectedLight.indirectDiffuse * 0.72) / max(material.diffuseColor, vec3(0.0001));
 float paintedLight = dot(paintedIrradiance, vec3(0.2126, 0.7152, 0.0722));
 float paintedAA = clamp(fwidth(paintedLight) * 0.6, 0.002, 0.012);
-float paintedTone = mix(0.56, 0.98, smoothstep(0.65 - paintedAA, 0.65 + paintedAA, paintedLight));
+float paintedTone = mix(paintShadow, 0.98, smoothstep(0.65 - paintedAA, 0.65 + paintedAA, paintedLight));
 reflectedLight.directDiffuse = material.diffuseColor * paintedTone;
 vec3 twilight = vec3(1.04, 0.94, 0.83);
 vec3 moonlight = mix(vec3(0.16, 0.23, 0.39), vec3(0.40, 0.49, 0.67), step(0.8, paintedTone));
@@ -115,7 +117,7 @@ reflectedLight.directDiffuse = mix(reflectedLight.directDiffuse, vec3(1.0, .66, 
 reflectedLight.indirectDiffuse = vec3(0.0);`
     );
   };
-  material.customProgramCacheKey = () => 'harbour-painted-cel-v5-weather';
+  material.customProgramCacheKey = () => 'harbour-painted-cel-v6-skin';
   material.defaultAttributeValues = { nightGlow: [0] };
   return material;
 }

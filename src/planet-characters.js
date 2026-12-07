@@ -12,13 +12,14 @@ export const castColors = [
 
 // The figures use authored cross-sections rather than stacks of rounded boxes.
 // Author near two units, then use the shared street scale for actors and cameras.
-function loft(sections, contour = 10) {
+function loft(sections, contour = 10, roundness = 1) {
   const position = [], indices = [];
   for (const [y, width, front, back = front, offsetX = 0, offsetZ = 0] of sections) {
     for (let i = 0; i < contour; i++) {
       const angle = i / contour * Math.PI * 2;
-      const z = Math.cos(angle);
-      position.push(offsetX + Math.sin(angle) * width, y, offsetZ + z * (z >= 0 ? front : back));
+      const x = Math.sin(angle), z = Math.cos(angle);
+      position.push(offsetX + Math.sign(x) * Math.pow(Math.abs(x), roundness) * width, y,
+        offsetZ + Math.sign(z) * Math.pow(Math.abs(z), roundness) * (z >= 0 ? front : back));
     }
   }
   for (let row = 0; row < sections.length - 1; row++) {
@@ -98,7 +99,7 @@ export function makeCast() {
         #include <colorspace_fragment>
       }`,
   });
-  const seamMaterial = new THREE.LineBasicMaterial({ color: ink, transparent: true, opacity: .86, depthWrite: false });
+  const seamMaterial = new THREE.LineBasicMaterial({ color: ink, transparent: true, opacity: .70, depthWrite: false });
   const contactMaterial = new THREE.MeshBasicMaterial({ color: 0x263b3b, transparent: true, opacity: .23, depthWrite: false });
   const materials = new Map();
   const material = color => {
@@ -112,91 +113,94 @@ export function makeCast() {
   const shadow = new THREE.CircleGeometry(1, 24);
   const spectacles = new THREE.TorusGeometry(.047, .004, 4, 12);
   const jacket = loft([
-    [.925, .237, .145, .136], [.958, .25, .151, .14],
-    [1.04, .239, .154, .14], [1.20, .234, .157, .143],
-    [1.34, .244, .162, .146], [1.435, .262, .148, .142],
-    [1.482, .256, .134, .131], [1.52, .221, .113, .119],
-    [1.545, .139, .094, .091], [1.55, .085, .082, .076],
-  ], 16);
-  const hips = loft([[.795, .175, .115], [.9, .225, .136], [.966, .224, .132]], 12);
-  const neck = loft([[1.51, .077, .073], [1.62, .072, .071], [1.674, .077, .071]], 12);
+    [.895, .267, .169, .151], [.925, .278, .176, .159],
+    [1.06, .272, .178, .161], [1.24, .269, .179, .163],
+    [1.36, .278, .169, .159], [1.435, .281, .146, .145],
+    [1.483, .245, .126, .127], [1.525, .151, .097, .096],
+    [1.54, .08, .077, .074],
+  ], 16, .70);
+  const hips = loft([[.785, .188, .123], [.89, .239, .151], [.955, .238, .148]], 12, .8);
+  const neck = loft([[1.50, .071, .067], [1.62, .064, .064], [1.675, .072, .066]], 12);
   const face = loft([
-    [-.19, .058, .081, .055], [-.175, .102, .112, .079],
-    [-.135, .147, .136, .105], [-.075, .175, .148, .134],
-    [.008, .18, .15, .155], [.088, .175, .143, .16],
-    [.15, .139, .121, .138], [.183, .076, .084, .091],
-    [.195, .022, .025, .03],
+    [-.194, .041, .067, .053], [-.175, .089, .104, .081],
+    [-.13, .143, .142, .113], [-.065, .177, .159, .146],
+    [.025, .188, .165, .165], [.105, .183, .155, .168],
+    [.166, .144, .127, .143], [.199, .075, .075, .085],
+    [.207, .018, .021, .025],
   ], 16);
-  // Broad cheek planes and a small rounded chin keep the face youthful. The
-  // front plane is deliberately quiet so eyes read as drawings, not glass beads.
-  const vertices = face.attributes.position;
-  for (let i = 0; i < vertices.count; i++) vertices.setZ(i, Math.min(vertices.getZ(i), .139));
-  face.computeVertexNormals();
+  // A continuous rounded forehead, cheek and small chin remain a closed volume
+  // from every camera angle. Features are tiny marks on that curved surface.
   const hairCap = loft([
-    [-.09, .18, .032, .147, 0, -.035], [.025, .202, .092, .176, 0, -.014],
-    [.119, .205, .155, .179], [.187, .165, .155, .15],
-    [.227, .101, .099, .109], [.245, .022, .029, .032],
+    [-.151, .143, .018, .142, 0, -.025], [-.07, .191, .042, .171, 0, -.018],
+    [.055, .208, .131, .181], [.139, .199, .169, .170],
+    [.206, .138, .129, .132], [.245, .028, .032, .035],
   ], 16);
-  // The swept fringe and nape are closed volumes. They wrap around the skull
-  // instead of presenting black extruded cards when the camera turns sideways.
+  const hairVertices=hairCap.attributes.position;
+  for(let i=0;i<16;i++) hairVertices.setY(i,hairVertices.getY(i)+Math.sin(i*2.2)*.014);
+  hairCap.computeVertexNormals();
+  // Two broad swept masses, instead of a fringe assembled from small beads.
   const fringeLeft = loft([
-    [-.055,.011,.018,.02,-.184,.089], [.025,.036,.035,.04,-.155,.126],
-    [.091,.070,.041,.051,-.096,.143], [.143,.112,.042,.058,-.033,.123],
-    [.193,.071,.032,.04,.031,.087], [.213,.014,.012,.014,.059,.066],
+    [-.029,.008,.013,.018,-.181,.092], [.045,.038,.027,.038,-.151,.138],
+    [.101,.095,.033,.042,-.074,.153], [.16,.12,.037,.049,-.005,.13],
+    [.207,.075,.029,.041,.039,.087], [.226,.013,.012,.014,.06,.063],
   ], 10);
   const fringeRight = loft([
-    [-.079,.013,.021,.023,.178,.075], [.005,.04,.038,.043,.168,.102],
-    [.099,.046,.046,.045,.147,.126], [.153,.04,.034,.038,.109,.112],
-    [.187,.011,.014,.019,.073,.091],
+    [-.043,.009,.013,.019,.181,.079], [.023,.035,.027,.039,.176,.105],
+    [.092,.048,.036,.043,.151,.14], [.151,.052,.037,.042,.11,.125],
+    [.194,.013,.014,.019,.075,.091],
   ], 10);
-  const nape = loft([
-    [-.151,.107,.021,.025,0,-.112], [-.13,.168,.027,.049,0,-.121],
-    [-.091,.19,.03,.071,0,-.116], [.017,.196,.052,.085,0,-.09],
-    [.077,.177,.06,.08,0,-.085],
-  ], 12);
-  const hairLock = loft([
-    [-.13,.004,.007,.007,.016,.008],[-.08,.032,.029,.033,.008,0],
-    [-.015,.052,.041,.046],[.054,.037,.033,.032],[.074,.013,.012,.013],
-  ], 8);
-  const nose = loft([[-.045,.014,.012,.012,0,.012],[-.032,.029,.024,.02,0,.014],[-.012,.021,.023,.018],[.033,.011,.007,.009]],8);
-  const eye = patch([[-.046,-.002],[-.027,.012],[.003,.016],[.032,.009],[.045,-.003],[.019,-.012],[-.014,-.011]], .002);
-  const lid = patch([[-.049,-.001],[-.028,.018],[.003,.021],[.034,.014],[.048,-.003],[.035,.001],[.025,.007],[0,.011],[-.027,.007]],.003);
-  const iris = patch([[-.013,.012],[-.004,.017],[.008,.013],[.014,.004],[.011,-.01],[-.005,-.014],[-.013,-.007]],.002);
-  const brow = patch([[-.047,.001],[-.028,.015],[.015,.016],[.046,.004],[.039,-.003],[.006,.006],[-.026,.005]], .003);
+  const eyeWhite=patch([[-.026,0],[-.014,.007],[.005,.009],[.022,.004],[.026,-.001],[.009,-.007],[-.012,-.006]],.0015);
+  const pupil=patch([[-.014,.005],[-.007,.009],[.009,.008],[.015,.002],[.011,-.007],[-.005,-.008],[-.013,-.004]],.0015);
+  const upperLid=patch([[-.027,0],[-.015,.009],[.005,.011],[.023,.005],[.027,-.001],[.021,.002],[.004,.007],[-.014,.006]],.0015);
+  const eyebrow=patch([[-.017,0],[-.006,.004],[.016,.002],[.016,-.001],[-.006,.001]],.0015);
+  const nose = loft([[-.026,.01,.009,.009,0,.005],[-.017,.019,.019,.012,0,.01],[.002,.013,.012,.011],[.026,.006,.004,.007]],8);
   const ear = loft([[-.049,.009,.014],[-.033,.024,.023],[.005,.03,.026],[.04,.021,.021],[.048,.008,.008]],10);
-  const upperArm = loft([[.048,.026,.035],[.029,.061,.067],[-.009,.088,.09],[-.063,.097,.095],[-.145,.093,.09],[-.231,.082,.079],[-.263,.084,.08]], 16);
+  const upperArm = loft([[.048,.035,.043],[.022,.09,.088],[-.049,.11,.105],[-.145,.112,.104],[-.231,.106,.099],[-.263,.103,.097]], 12,.8);
   const lowerArm = loft([[.025,.069,.067],[-.04,.073,.066],[-.12,.061,.058],[-.231,.048,.046]], 12);
-  const longSleeve = loft([[.026,.088,.082],[-.07,.095,.086],[-.167,.082,.077],[-.24,.072,.065]], 12);
-  const hand = loft([[.018,.046,.026,.03],[-.035,.052,.034,.032],[-.078,.049,.03,.031,0,.008],[-.108,.034,.021,.021,.004,.017],[-.121,.013,.01,.012,.005,.022]],12);
+  const rolledSleeve = loft([[.026,.103,.097],[-.054,.11,.10],[-.097,.107,.097]],12,.8);
+  const sleeveRoll = loft([[-.075,.112,.104],[-.105,.111,.102]],12,.8);
+  const longSleeve = loft([[.026,.105,.098],[-.065,.112,.101],[-.15,.101,.092],[-.184,.094,.084]],12,.8);
+  const jacketCuff = loft([[-.16,.104,.096],[-.191,.102,.093]],12,.8);
+  const hand = loft([[.018,.044,.027,.029],[-.037,.052,.032,.032],[-.083,.047,.03,.031,0,.006],[-.111,.032,.019,.02,.002,.013],[-.12,.009,.009,.01,.002,.015]],12);
   const thumb = loft([[.015,.019,.019],[-.027,.022,.02],[-.061,.016,.017],[-.075,.009,.009]],8);
-  const thigh = loft([[.026,.121,.127],[-.07,.127,.132],[-.19,.12,.125],[-.31,.101,.105],[-.399,.095,.097]], 12);
-  const shin = loft([[.022,.097,.098],[-.08,.105,.102],[-.19,.093,.09],[-.293,.072,.073],[-.372,.067,.066]], 12);
+  const thigh = loft([[.026,.132,.144],[-.075,.145,.153],[-.20,.141,.147],[-.315,.132,.135],[-.405,.124,.124]],12,.8);
+  const shin = loft([[.025,.125,.126],[-.05,.126,.125],[-.12,.112,.111],[-.143,.103,.10]],12,.8);
+  const trouserCuff = loft([[-.126,.108,.106],[-.157,.107,.103]],12,.8);
+  const ankle = loft([[-.13,.074,.072],[-.23,.065,.066],[-.30,.059,.061],[-.376,.053,.055]],12);
+  const sock = loft([[-.235,.068,.069],[-.315,.062,.064],[-.379,.056,.059]],12);
   const shoe = loft([
-    [-.071,.083,.172,.095,0,.022], [-.021,.087,.165,.092,0,.022],
-    [.034,.075,.12,.083,0,.004], [.087,.061,.052,.065,0,-.01],
-  ], 12);
-  const sole = loft([[-.101,.085,.174,.097,0,.022],[-.068,.087,.175,.098,0,.022]],12);
+    [-.058,.102,.194,.104,0,.019],[-.019,.103,.183,.103,0,.019],
+    [.033,.088,.126,.092,0,.003],[.079,.066,.073,.075,0,-.012],
+    [.096,.059,.052,.066,0,-.015],
+  ],16,.72);
+  const sole = loft([[-.101,.104,.202,.11,0,.021],[-.079,.109,.205,.113,0,.021],[-.054,.107,.198,.107,0,.021]],16,.7);
   const shirtLines = strokes([
-    [-.22,.96,.075],[-.13,.953,.128],[-.13,.953,.128],[.076,.958,.149],
-    [.076,.958,.149],[.22,.969,.083],
-    [-.165,1.007,.107],[-.184,1.068,.099],
-    [.181,1.012,.106],[.165,1.083,.12],
-    [-.22,1.409,.091],[-.166,1.367,.126],
-    [.216,1.416,.096],[.173,1.372,.126],
-    [-.237,1.216,.026],[-.226,1.179,.06],
+    [-.224,.931,.138],[-.162,.923,.164],
+    [.18,.933,.163],[.234,.95,.134],
   ]);
   const legLines = strokes([
-    [-.071,-.279,.079],[-.014,-.302,.105],[-.014,-.302,.105],[.053,-.291,.086],
-    [-.078,-.362,.055],[-.022,-.347,.096],
-  ]);
-  const trouserPocket = strokes([
-    [-.074,-.038,.099],[-.069,-.112,.108],[-.069,-.112,.108],[-.025,-.143,.123],
-    [.072,-.038,.098],[.066,-.084,.11],
+    [-.082,-.317,.108],[-.022,-.337,.136],[-.022,-.337,.136],[.056,-.327,.122],
   ]);
   const collar = patch([[-.11,.012],[-.081,-.054],[.004,-.019],[.082,-.054],[.11,.012],[.05,.034],[-.052,.034]], .013);
+  // This folded collar follows the neck-to-chest slope. Its inner edge meets
+  // the neck, and the raised central fold gives a small thickness from the side.
+  const lapelContour=[
+    [.045,1.548,.054],[.113,1.511,.115],[.087,1.438,.155],
+    [.014,1.482,.135],[.031,1.526,.101],
+  ];
+  const lapelPoints=[...lapelContour,[.066,1.493,.140]];
+  const lapelPosition=[...lapelPoints.flat(),...lapelPoints.flatMap(([x,y,z])=>[x,y-.001,z-.006])];
+  const lapelIndices=[];
+  for(let i=0;i<5;i++) {
+    const next=(i+1)%5;
+    lapelIndices.push(i,5,next,i+6,next+6,11,i,next,i+6,next,next+6,i+6);
+  }
+  const overshirtLapel=new THREE.BufferGeometry();
+  overshirtLapel.setAttribute('position',new THREE.Float32BufferAttribute(lapelPosition,3));
+  overshirtLapel.setIndex(lapelIndices);
+  overshirtLapel.computeVertexNormals();
   const palmLines = strokes([
-    [-.022,-.069,.036],[-.015,-.103,.039],[.002,-.074,.039],[.006,-.114,.037],
-    [.026,-.073,.034],[.024,-.106,.035],[-.037,-.031,.024],[-.025,-.045,.03],
+    [-.034,-.03,.027],[-.025,-.045,.032],
   ]);
 
   function piece(parent, geometry, color, position = [0,0,0], scale = [1,1,1], outlined = false) {
@@ -235,8 +239,8 @@ export function makeCast() {
     const pantsMaterial = createToonMaterial({ color: pants });
     const hairMaterial = createToonMaterial({ color: hairColour });
     const shoeMaterial = createToonMaterial({ color: 0x42565a });
-    const skinMaterial = createToonMaterial({ color: new THREE.Color(skin).lerp(new THREE.Color(0xe2bcb3), .22) });
-    const earMaterial = createToonMaterial({color:skinMaterial.color.clone().lerp(new THREE.Color(0xa36b65),.22)});
+    const skinMaterial = createToonMaterial({ surface:'skin', color: new THREE.Color(skin).lerp(new THREE.Color(0xd6b9b4), postie ? .78 : .48) });
+    const earMaterial = createToonMaterial({surface:'skin', color:skinMaterial.color.clone().lerp(new THREE.Color(0xb58c89),.20)});
     const root = new THREE.Group(), body = new THREE.Group(), head = new THREE.Group();
     root.name = postie ? 'little-postie' : 'neighbour-' + variant;
     body.name = 'body-pivot'; head.name = 'head';
@@ -248,112 +252,101 @@ export function makeCast() {
     piece(body, jacket, coatMaterial, [0,0,0], [1,1,1], true).name = 'jacket';
     piece(body, hips, pantsMaterial, [0,0,0], [1,1,1], true);
     piece(body, neck, skinMaterial);
-    const baseCollar=piece(body, collar, cream, [0,1.53,.092], [1,1,1], true);
-    baseCollar.rotation.x = -.18;
+    const baseCollar=piece(body, collar, cream, [0,1.519,.102], [1,1,1], true);
+    baseCollar.rotation.x = -.50;
+    baseCollar.visible=!postie;
     line(body, shirtLines);
     piece(head, face, skinMaterial, [0,0,0], [1,1,1], true).name = 'face';
-    piece(head, nose, skinMaterial, [0,-.014,.142], [1,1,1]);
+    piece(head, nose, skinMaterial, [0,-.025,.156], [.78,.85,.65]);
     for (const side of [-1,1]) {
-      const e = piece(head, ear, skinMaterial, [side*.179,-.036,.012], [1,1,1], true);
+      const e = piece(head, ear, skinMaterial, [side*.183,-.038,.012], [.83,.86,.9], true);
       e.rotation.y = side*.17;
-      const innerEar=piece(head,ear,earMaterial,[side*.195,-.033,.023],[.48,.61,.42]);
+      const innerEar=piece(head,ear,earMaterial,[side*.197,-.035,.024],[.36,.49,.31]);
       innerEar.rotation.y=side*.36;
       const eyeGroup = new THREE.Group();
-      eyeGroup.position.set(side*.084,.009,.141);
-      eyeGroup.rotation.y = side*.12;
+      eyeGroup.position.set(side*.075,.009,.152);
+      eyeGroup.rotation.y = side*.40;
       head.add(eyeGroup);
-      piece(eyeGroup, eye, 0xf4eade);
-      piece(eyeGroup, iris, ink, [side*.002,0,.003]);
-      piece(eyeGroup, lid, ink, [0,0,.003]);
-      piece(head, brow, variant === 'pier' ? cream : hairMaterial, [side*.084,.062,.141], [side,1,1]).rotation.z=-side*.045;
+      piece(eyeGroup,eyeWhite,0xe7ddd6,[0,0,.002]);
+      piece(eyeGroup,pupil,ink,[side*.001,0,.004]);
+      piece(eyeGroup,upperLid,ink,[0,0,.005]);
+      piece(eyeGroup,eyebrow,hairMaterial,[0,.035,.001]);
     }
     line(head, strokes([
-      [-.029,-.103,.136],[-.007,-.108,.141],[-.007,-.108,.141],[.013,-.108,.14],
-      [.013,-.108,.14],[.029,-.101,.135],
-      [-.009,-.123,.132],[.013,-.124,.133],
-      [-.012,-.052,.167],[.012,-.055,.17],
+      [-.018,-.112,.15],[.014,-.113,.15],
     ]));
     piece(head, hairCap, hairMaterial, [0,0,0], [1,1,1], true);
-    piece(head, fringeLeft, hairMaterial, [0,0,0], [1,1,1], true);
-    piece(head, fringeRight, hairMaterial, [0,0,0], [1,1,1], true);
-    piece(head, nape, hairMaterial, [0,0,0], [1,1,1], true);
-    for(const side of [-1,1]) {
-      const lock=piece(head,hairLock,hairMaterial,[side*.159,-.054,-.077],[.62,.67,.63],true);
-      lock.rotation.set(-.11,side*.44,-side*.42);
-    }
-    for(const [index,x] of [-.11,-.025,.083].entries()) {
-      const lock=piece(head,hairLock,hairMaterial,[x,-.09-(index===1?.007:0),-.174],[.60,.60+index*.025,.54],true);
-      lock.rotation.set(-.17,Math.PI,-.24+index*.17);
-    }
-    line(head,strokes([[-.19,-.108,-.13],[-.174,-.146,-.16],[.184,-.099,-.143],[.168,-.146,-.163],[-.08,.209,.089],[-.126,.178,.129]]));
+    piece(head, fringeLeft, hairMaterial);
+    piece(head, fringeRight, hairMaterial);
 
     const hatGroup = new THREE.Group(), tiedHair = new THREE.Group();
     head.add(hatGroup,tiedHair);
-    piece(tiedHair,sphere,hairMaterial,[0,-.039,-.216],[.095,.10,.083],true);
-    piece(tiedHair,sphere,hairMaterial,[0,-.112,-.24],[.079,.085,.073],true);
+    piece(tiedHair,sphere,hairMaterial,[0,-.071,-.208],[.095,.105,.083],true);
     tiedHair.visible = variant === 'blue';
     if (variant === 'blue') {
-      for (const side of [-1,1]) piece(head,spectacles,0x785d43,[side*.084,.016,.158],[1.08,.86,1]);
-      smallBox(head,0x785d43,[.04,.005,.006],[0,.02,.163]);
+      for (const side of [-1,1]) piece(head,spectacles,0x785d43,[side*.075,.011,.162],[.87,.84,1]).rotation.y=side*.3;
+      smallBox(head,0x785d43,[.044,.005,.006],[0,.015,.17]);
       piece(head,sphere,hat,[.179,.097,.138],[.026,.026,.012]);
     } else if (variant === 'market') {
       smallBox(hatGroup,hat,[.345,.027,.016],[0,.13,.155]);
       piece(hatGroup,sphere,hat,[-.174,.125,.15],[.026,.022,.02]);
     } else {
-      piece(hatGroup,sphere,hat,[0,.176,-.005],[.211,.075,.182],true);
-      const band = piece(hatGroup,cylinder,variant === 'lighthouse' ? 0x365a6d : hat,[0,.145,.004],[.205,.024,.181]);
-      const brim = piece(hatGroup,shoe,hat,[0,.134,.14],[variant === 'peak' ? 2.2 : 1.65,.18,.8],true);
+      const cap=loft([[.15,.231,.212,.195],[.19,.222,.204,.191],[.232,.151,.142,.14],[.26,.03,.035,.037]],16,.72);
+      piece(hatGroup,cap,hat,[0,0,-.004],[1,1,1],true);
+      const bandGeometry=loft([[.146,.234,.216,.199],[.166,.234,.216,.199]],16,.72);
+      const band = piece(hatGroup,bandGeometry,variant === 'lighthouse' ? 0x365a6d : hat,[0,0,-.004]);
+      const brim = piece(hatGroup,shoe,hat,[0,.134,.13],[variant === 'peak' ? 1.85 : 1.42,.15,.66],true);
       brim.rotation.x = -.08;
-      if (variant === 'peak') band.scale.x = .22;
+      if (variant === 'peak') band.scale.x = 1.04;
       if (postie || variant === 'tram' || variant === 'lighthouse') {
-        smallBox(hatGroup,cream,[.058,.035,.009],[0,.185,.175]);
-        smallBox(hatGroup,0x9a7758,[.03,.005,.007],[0,.185,.181]);
+        smallBox(hatGroup,cream,[.058,.035,.009],[0,.19,.209]);
+        smallBox(hatGroup,0x9a7758,[.03,.005,.007],[0,.19,.215]);
       }
     }
     if (variant === 'pier') {
       for (const side of [-1,1]) {
-        const whisker = piece(head,sphere,cream,[side*.035,-.084,.15],[.04,.017,.019]);
+        const whisker = piece(head,sphere,cream,[side*.029,-.085,.158],[.033,.014,.014]);
         whisker.rotation.z = -side*.18;
       }
-      smallBox(body,0xc3a35c,[.083,.104,.025],[-.12,1.355,.148]);
-      smallBox(body,ink,[.008,.052,.012],[-.14,1.429,.151]);
+      smallBox(body,0xc3a35c,[.083,.104,.018],[-.12,1.335,.182]);
+      smallBox(body,ink,[.008,.044,.008],[-.14,1.401,.17]);
     }
     if (variant === 'tram') {
-      smallBox(body,0xe9ce85,[.076,.035,.013],[-.12,1.375,.155]);
-      for (const y of [1.12,1.225,1.33]) piece(body,sphere,cream,[0,y,.164],[.01,.01,.005]);
+      smallBox(body,0xe9ce85,[.076,.035,.012],[-.12,1.355,.182]);
+      for (const y of [1.12,1.225,1.33]) piece(body,sphere,cream,[0,y,.184],[.008,.008,.004]);
     }
     if (variant === 'market') {
       const apron = patch([[-.14,.25],[.14,.25],[.173,-.25],[-.174,-.25]],.011);
-      piece(body,apron,0xe6d8b8,[0,1.118,.168],[1,1,1],true);
+      piece(body,apron,0xe6d8b8,[0,1.105,.19],[1.08,1,1],true);
       for(const side of [-1,1]) {
-        const strap=smallBox(body,cream,[.022,.25,.012],[side*.115,1.416,.146]);
+        const strap=smallBox(body,cream,[.022,.25,.012],[side*.115,1.403,.169]);
         strap.rotation.z = -side*.18;
       }
-      smallBox(body,0xc99275,[.17,.085,.012],[0,1.07,.179]);
+      smallBox(body,0xc99275,[.17,.085,.012],[0,1.06,.2]);
     }
     if (variant === 'lighthouse') {
-      for(let band=0;band<3;band++) smallBox(body,cream,[.30,.019,.009],[0,1.20+band*.07,.164]);
+      for(let band=0;band<3;band++) smallBox(body,cream,[.30,.019,.009],[0,1.17+band*.07,.185]);
       const neckerchief = patch([[-.09,.02],[0,-.14],[.09,.02],[0,-.018]],.012);
-      piece(body,neckerchief,0x365a6d,[0,1.53,.115]);
+      piece(body,neckerchief,0x365a6d,[0,1.51,.144]);
     }
     const baggage = new THREE.Group();
     body.add(baggage);
     if (postie || variant === 'peak') {
-      // One soft shoulder bag gives the back view the same light silhouette as the front.
-      const bagGeometry = loft([[-.22,.115,.065],[-.18,.166,.087],[.11,.165,.087],[.19,.133,.071],[.21,.08,.05]],12);
-      piece(baggage,bagGeometry,postie ? 0x8b7159 : 0x637b51,[.105,1.22,-.195],[1,1,1],true);
+      // A small hip satchel leaves the shoulders and broad back of the coat clear.
+      const bagGeometry = loft([[-.174,.102,.057],[-.143,.139,.072],[.112,.14,.071],[.163,.115,.059]],12,.78);
+      piece(baggage,bagGeometry,postie ? 0x8b7159 : 0x637b51,[.309,1.03,-.14],[1,1,1],true);
       const strapMaterial=createToonMaterial({color:postie ? 0x6e6252 : 0x718563,side:THREE.DoubleSide});
-      piece(body,ribbon([[-.14,1.518,-.077],[-.13,1.475,-.123],[-.093,1.394,-.143],[-.028,1.253,-.153],[.047,1.1,-.145],[.105,1.005,-.134]],.037),strapMaterial);
-      piece(body,ribbon([[-.14,1.518,.075],[-.13,1.475,.13],[-.093,1.394,.154],[-.028,1.253,.167],[.047,1.1,.162],[.105,.967,.141]],.037),strapMaterial);
-      piece(body,ribbon([[-.14,1.518,-.077],[-.148,1.537,-.035],[-.148,1.537,.033],[-.14,1.518,.075]],.037),strapMaterial);
+      piece(body,ribbon([[-.17,1.506,-.085],[-.143,1.45,-.143],[-.052,1.34,-.167],[.08,1.22,-.167],[.22,1.11,-.14],[.31,1.06,-.11]],.03),strapMaterial);
+      piece(body,ribbon([[-.17,1.506,.098],[-.14,1.451,.165],[-.052,1.34,.195],[.08,1.22,.195],[.22,1.11,.164],[.29,1.067,.085],[.31,1.06,-.075]],.03),strapMaterial);
+      piece(body,ribbon([[-.17,1.506,-.085],[-.177,1.521,-.035],[-.177,1.521,.033],[-.17,1.506,.098]],.03),strapMaterial);
       if(postie) {
-        smallBox(baggage,cream,[.11,.073,.012],[.105,1.24,-.284]);
-        line(baggage,strokes([[.05,1.272,-.292],[.105,1.238,-.292],[.105,1.238,-.292],[.16,1.272,-.292]]));
+        smallBox(baggage,cream,[.10,.066,.009],[.309,1.055,-.216]);
+        line(baggage,strokes([[.259,1.083,-.222],[.309,1.053,-.222],[.309,1.053,-.222],[.359,1.083,-.222]]));
       }
     }
 
     // The existing four top choices also change tailoring. The same rig and
-    // palette serve a tee, a trimmed jacket, a summer shirt and a harbour coat.
+    // palette serve a rolled overshirt, a trimmed jacket, a summer shirt and a harbour coat.
     const topDetails=postie?Array.from({length:4},(_,index)=>{
       const group=new THREE.Group();
       group.name='postie-top-'+index;
@@ -361,33 +354,39 @@ export function makeCast() {
       body.add(group);
       return group;
     }):[];
-    const sleeveLayers=[];
+    const sleeveLayers=[], rolledLayers=[];
     if(postie) {
       const pocket = patch([[-.052,.041],[.052,.041],[.049,-.032],[0,-.052],[-.049,-.032]],.006);
       const flap = patch([[-.057,.018],[.057,.018],[.049,-.013],[0,-.024],[-.049,-.013]],.006);
-      const chestPatch=piece(topDetails[0],pocket,coatMaterial,[-.119,1.345,.149]);
+      const chestPatch=piece(topDetails[0],pocket,coatMaterial,[-.139,1.31,.182]);
       chestPatch.rotation.y=-.19;
-      line(topDetails[0],strokes([[-.167,1.376,.142],[-.073,1.376,.157],[-.167,1.376,.142],[-.163,1.319,.145],[-.163,1.319,.145],[-.117,1.298,.155]]));
+      line(topDetails[0],strokes([[-.188,1.35,.17],[-.09,1.35,.186]]));
+      for(const side of [-1,1]) {
+        piece(topDetails[0],overshirtLapel,coatMaterial,[0,0,0],[side,1,1],true);
+      }
+      const placketColor=new THREE.Color(coat).lerp(new THREE.Color(cream),.12);
+      piece(topDetails[0],ribbon([[0,.932,.182],[0,1.16,.185],[0,1.34,.178],[0,1.46,.143]],.023),createToonMaterial({color:placketColor}));
+      for(const [y,z] of [[1.04,.185],[1.18,.186],[1.32,.181]]) {
+        piece(topDetails[0],sphere,0xb7a07a,[.001,y,z],[.007,.008,.003]);
+      }
 
-      const hem=loft([[.953,.251,.155,.144],[.973,.249,.157,.145]],16);
+      const hem=loft([[.903,.273,.175,.157],[.929,.281,.179,.162]],16,.70);
       piece(topDetails[1],hem,cream);
-      piece(topDetails[1],ribbon([[0,.977,.155],[0,1.2,.164],[0,1.41,.154],[0,1.50,.118]],.017),cream);
-      piece(topDetails[1],flap,cream,[-.126,1.359,.148]).rotation.y=-.21;
-      smallBox(topDetails[1],ink,[.007,.011,.003],[-.126,1.356,.157]);
+      piece(topDetails[1],ribbon([[0,.932,.183],[0,1.2,.184],[0,1.41,.16],[0,1.50,.117]],.017),cream);
+      piece(topDetails[1],flap,cream,[-.139,1.33,.181]).rotation.y=-.21;
 
       for(const index of [2,3]) {
         const details=topDetails[index];
-        piece(details,ribbon([[0,.975,.152],[0,1.2,.165],[0,1.40,.155],[0,1.49,.128]],.024),coatMaterial);
-        for(const y of [1.045,1.155,1.265,1.375]) {
-          piece(details,sphere,index===2?0x7e7b6e:cream,[.003,y,.169],[.007,.008,.003]);
+        piece(details,ribbon([[0,.932,.181],[0,1.2,.184],[0,1.40,.167],[0,1.49,.128]],.023),coatMaterial);
+        for(const y of [1.02,1.16,1.30]) {
+          piece(details,sphere,index===2?0x7e7b6e:cream,[.003,y,.185],[.007,.008,.003]);
         }
         const lapel=patch([[.025,.008],[.104,-.006],[.086,-.095],[.004,-.035]],.009);
         for(const side of [-1,1]) {
-          piece(details,lapel,index===2?coatMaterial:cream,[0,1.523,.112],[side,1,1],true).rotation.y=side*.13;
-          const chest=piece(details,pocket,coatMaterial,[side*.126,1.31,.151]);
+          piece(details,lapel,index===2?coatMaterial:cream,[0,1.51,.13],[side,1,1],true).rotation.y=side*.13;
+          const chest=piece(details,pocket,coatMaterial,[side*.139,1.285,.182]);
           chest.rotation.y=side*.19;
-          piece(details,flap,index===2?coatMaterial:cream,[side*.126,1.351,.151]).rotation.y=side*.19;
-          line(details,strokes([[side*.177,1.345,.139],[side*.171,1.281,.145],[side*.171,1.281,.145],[side*.126,1.26,.16],[side*.126,1.26,.16],[side*.077,1.28,.161]]));
+          piece(details,flap,index===2?coatMaterial:cream,[side*.139,1.326,.182]).rotation.y=side*.19;
         }
       }
     }
@@ -397,55 +396,61 @@ export function makeCast() {
       const leg = new THREE.Group(), knee = new THREE.Group(), foot = new THREE.Group();
       leg.name = side < 0 ? 'left-leg' : 'right-leg';
       knee.name = side < 0 ? 'left-knee' : 'right-knee';
-      leg.position.set(side*.119,.91,0);
+      leg.position.set(side*.142,.91,0);
       knee.position.y = -.393;
       foot.position.set(0,-.398,0);
       foot.name = side < 0 ? 'left-foot' : 'right-foot';
       body.add(leg); leg.add(knee); knee.add(foot);
       piece(leg,thigh,pantsMaterial,[0,0,0],[1,1,1],true);
       piece(knee,shin,pantsMaterial,[0,0,0],[1,1,1],true);
+      piece(knee,trouserCuff,pantsMaterial,[0,0,0],[1,1,1],true);
+      piece(knee,ankle,skinMaterial);
       line(leg,legLines);
-      line(leg,trouserPocket);
-      line(knee,legLines);
-      piece(knee,cylinder,cream,[0,-.367,0],[.066,.085,.064]);
+      piece(knee,sock,cream);
       piece(foot,shoe,shoeMaterial,[0,0,0],[1,1,1],true);
       piece(foot,sole,cream,[0,0,0],[1,1,1],true).name='shoe-sole';
-      smallBox(foot,cream,[.097,.017,.08],[0,.038,.092]).rotation.x = .25;
-      for(const z of [-.006,.022,.05]) {
-        const lace=smallBox(foot,cream,[.09,.008,.008],[0,.072-z*.47,z]);
+      smallBox(foot,cream,[.103,.012,.075],[0,.047,.098]).rotation.x = .42;
+      for(const z of [.011,.047]) {
+        const lace=smallBox(foot,cream,[.10,.009,.012],[0,.083-z*.52,z]);
         lace.rotation.y = side*.12;
       }
       const arm = new THREE.Group(), elbow = new THREE.Group();
       arm.name = side < 0 ? 'left-arm' : 'right-arm';
       elbow.name = side < 0 ? 'left-elbow' : 'right-elbow';
-      arm.position.set(side*.244,1.458,-.006);
+      arm.position.set(side*.270,1.435,-.011);
       elbow.position.y = -.257;
       body.add(arm); arm.add(elbow);
       piece(arm,upperArm,coatMaterial,[0,0,0],[1,1,1],true);
       const shortSleeve = postie || ['market','peak'].includes(variant);
-      piece(elbow,shortSleeve ? lowerArm : longSleeve,shortSleeve ? skinMaterial : coatMaterial,[0,0,0],[1,1,1],true);
-      if(!shortSleeve) piece(elbow,cylinder,cream,[0,-.231,0],[.072,.025,.064]);
+      piece(elbow,lowerArm,skinMaterial,[0,0,0],[1,1,1],true);
+      const rolled=new THREE.Group();
+      elbow.add(rolled);
+      piece(rolled,rolledSleeve,coatMaterial,[0,0,0],[1,1,1],true);
+      piece(rolled,sleeveRoll,coatMaterial,[0,0,0],[1,1,1],true);
+      rolled.visible=shortSleeve;
+      if(postie) rolledLayers.push(rolled);
+      if(!shortSleeve) {
+        piece(elbow,longSleeve,coatMaterial,[0,0,0],[1,1,1],true);
+        piece(elbow,jacketCuff,cream);
+      }
       if(postie) {
         const layer=new THREE.Group(), trim=new THREE.Group();
         layer.name='postie-long-sleeve';
         trim.name='postie-sleeve-trim';
         elbow.add(layer); layer.add(trim);
         piece(layer,longSleeve,coatMaterial,[0,0,0],[1,1,1],true);
-        piece(trim,cylinder,cream,[0,-.229,0],[.075,.022,.069]);
-        line(layer,strokes([[-.072,-.102,.052],[-.021,-.124,.087],[.061,-.177,.044],[.023,-.158,.079]]));
+        piece(trim,jacketCuff,cream);
         layer.visible=false;
         sleeveLayers.push(layer);
       }
       const wrist = new THREE.Group();
       wrist.position.set(0,-.247,.004);
-      wrist.rotation.set(-.09,side*.28,side*.045);
+      wrist.rotation.set(-.06,side*.48,side*.08);
       elbow.add(wrist);
       piece(wrist,hand,skinMaterial,[0,0,0],[1,1,1],true);
-      const thumbMesh = piece(wrist,thumb,skinMaterial,[-side*.043,-.011,.009],[1,1,1],true);
-      thumbMesh.rotation.z = -side*.46;
+      const thumbMesh = piece(wrist,thumb,skinMaterial,[-side*.039,-.015,.01],[.8,.85,.8],true);
+      thumbMesh.rotation.z = -side*.26;
       line(wrist,palmLines);
-      line(arm,strokes([[-.062,-.228,.061],[-.011,-.239,.083],[-.011,-.239,.083],[.063,-.229,.061],[-.08,-.102,.056],[-.058,-.141,.075]]));
-      if(!shortSleeve) line(elbow,strokes([[-.071,-.106,.048],[-.021,-.124,.083],[.064,-.171,.038],[.026,-.157,.076]]));
       legs.push(leg); knees.push(knee); feet.push(foot); arms.push(arm); elbows.push(elbow);
     }
 
@@ -471,7 +476,8 @@ export function makeCast() {
         hairMaterial.color.setHex(outfit.hair === 2 ? 0x51413e : hairColour);
         topDetails.forEach((group,index)=>{group.visible=index===outfit.top;});
         sleeveLayers.forEach(layer=>{layer.visible=outfit.top===1||outfit.top===3;});
-        baseCollar.visible=outfit.top<2;
+        rolledLayers.forEach(layer=>{layer.visible=outfit.top===0||outfit.top===2;});
+        baseCollar.visible=outfit.top===1;
       }
       return {...outfit};
     }
@@ -484,8 +490,8 @@ export function makeCast() {
         legs[i].rotation.set(walk*.78-.035,0,side*.014);
         knees[i].rotation.x=.07+Math.max(0,walk)*.66;
         feet[i].rotation.x=-(legs[i].rotation.x+knees[i].rotation.x)*.72;
-        arms[i].rotation.set(-walk*.61-.06,-side*.04,side*.065);
-        elbows[i].rotation.set(-.19-Math.max(0,-walk)*.35,0,0);
+        arms[i].rotation.set(-walk*.61-(i===0?.11:.04),-side*.035,side*(i===0?.08:.055));
+        elbows[i].rotation.set(-(i===0?.22:.29)-Math.max(0,-walk)*.35,0,0);
       }
       if(gesture>0) {
         const wave=Math.sin(Math.min(1,gesture)*Math.PI);
