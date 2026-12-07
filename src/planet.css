@@ -162,6 +162,7 @@ kbd { display: inline-block; font: 700 .74rem ui-monospace, monospace; backgroun
   .play-controls, #intro-controls, #interact kbd { display: none; }
 }
 @media (max-width: 700px) and (orientation: portrait) {
+  .play-controls, #intro-controls { display: none; }
   #stage { background: radial-gradient(ellipse at 50% 56%, #3c737b 0%, #234b60 30%, #172b40 62%, #121e31 86%); }
   #stage::after { background: linear-gradient(0deg, #0c172a6b, transparent 29%); }
   .top { inset-inline: 14px; }

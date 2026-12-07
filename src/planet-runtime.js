@@ -1,3 +1,4 @@
+import { makeCast, castColors } from "./planet-characters.js";
 import * as THREE from 'three';
 import { findHarbourRoute, greatCircleLeg, sampleLeg } from './harbour-navigation.js';
 import { FERRY_DOCKS, HARBOUR_SITES } from './harbour-sites.js';
@@ -27,102 +28,6 @@ function localNorth(normal, out) {
   const axis = Math.abs(normal.y) > 0.99 ? EAST : NORTH;
   return out.copy(axis).addScaledVector(normal, -axis.dot(normal)).normalize();
 }
-
-function makeCast() {
-  const cube = new THREE.BoxGeometry(1, 1, 1);
-  const round = new THREE.SphereGeometry(1, 10, 7);
-  const cap = new THREE.CylinderGeometry(1, 1, 1, 12);
-  const circle = new THREE.CircleGeometry(1, 20);
-  const shadow = new THREE.MeshBasicMaterial({ color: 0x173b3d, transparent: true, opacity: 0.20, depthWrite: false });
-  const materials = new Map();
-  const ink = 0x274140;
-  const cream = 0xffe9bf;
-
-  function piece(parent, geometry, color, size, position) {
-    if (!materials.has(color)) materials.set(color, new THREE.MeshLambertMaterial({ color }));
-    const mesh = new THREE.Mesh(geometry, materials.get(color));
-    mesh.scale.set(...size);
-    mesh.position.set(...position);
-    parent.add(mesh);
-    return mesh;
-  }
-
-  return function character({ coat, hat, pants, skin, accessory, scale = 1 }) {
-    const root = new THREE.Group();
-    const body = new THREE.Group();
-    root.add(body);
-    root.scale.setScalar(scale);
-
-    const contact = new THREE.Mesh(circle, shadow);
-    contact.rotation.x = -Math.PI / 2;
-    contact.position.y = 0.038;
-    contact.scale.set(0.45, 0.34, 1);
-    root.add(contact);
-
-    piece(body, round, coat, [0.38, 0.43, 0.26], [0, 1.08, 0]);
-    piece(body, round, skin, [0.28, 0.31, 0.27], [0, 1.63, 0]);
-    piece(body, round, hat, [0.32, 0.18, 0.29], [0, 1.80, -0.02]);
-    piece(body, cap, hat, [0.29, 0.045, accessory === 'camera' ? 0.23 : 0.32], [0, 1.735, accessory === 'camera' ? 0.15 : 0]);
-    piece(body, cube, pants, [0.48, 0.29, 0.35], [0, 0.77, 0]);
-    for (const side of [-1, 1]) {
-      piece(body, round, ink, [0.024, 0.034, 0.025], [side * 0.102, 1.64, 0.251]);
-    }
-
-    if (accessory === 'mail') {
-      const strap = piece(body, cube, 0x805633, [0.065, 0.72, 0.04], [0, 1.15, 0.26]);
-      strap.rotation.z = -0.59;
-      piece(body, cube, 0x99653e, [0.38, 0.33, 0.19], [0.31, 0.88, 0.08]);
-      piece(body, cube, cream, [0.26, 0.16, 0.025], [0.31, 0.98, 0.184]);
-      const fold = piece(body, cube, 0xc94c43, [0.09, 0.06, 0.027], [0.31, 0.98, 0.20]);
-      fold.rotation.z = Math.PI / 4;
-      piece(body, cube, cream, [0.1, 0.06, 0.045], [0, 1.81, 0.265]);
-    } else if (accessory === 'camera') {
-      const strap = piece(body, cube, ink, [0.052, 0.47, 0.04], [0.015, 1.17, 0.252]);
-      strap.rotation.z = -0.52;
-      piece(body, cube, ink, [0.28, 0.19, 0.13], [0.09, 0.97, 0.29]);
-      piece(body, round, cream, [0.07, 0.07, 0.04], [0.09, 0.97, 0.36]);
-      piece(body, round, hat, [0.24, 0.27, 0.14], [0, 1.09, -0.25]);
-    } else {
-      piece(body, cube, accessory, [0.29, 0.09, 0.039], [0, 1.25, 0.25]);
-    }
-
-    const legs = [];
-    const arms = [];
-    for (const side of [-1, 1]) {
-      const leg = new THREE.Group();
-      const arm = new THREE.Group();
-      leg.position.set(side * 0.145, 0.73, 0);
-      arm.position.set(side * 0.34, 1.27, 0);
-      arm.rotation.z = side * 0.15;
-      body.add(leg, arm);
-      piece(leg, round, pants, [0.12, 0.26, 0.13], [0, -0.28, 0]);
-      piece(leg, round, ink, [0.13, 0.09, 0.19], [0, -0.62, 0.045]);
-      piece(arm, round, coat, [0.112, 0.22, 0.108], [0, -0.15, 0]);
-      piece(arm, round, skin, [0.094, 0.14, 0.104], [0, -0.38, 0.044]);
-      legs.push(leg);
-      arms.push(arm);
-    }
-
-    function pose(step, idle) {
-      body.position.y = Math.abs(step) * 0.17;
-      legs[0].rotation.x = step;
-      legs[1].rotation.x = -step;
-      arms[0].rotation.x = -step * 0.72 + idle;
-      arms[1].rotation.x = step * 0.72 - idle;
-    }
-
-    return { root, pose };
-  };
-}
-
-const castColors = [
-  { coat: 0x365f63, hat: 0xf6ebc5, pants: 0x415359, skin: 0xc78962, accessory: 0xe0b965 },
-  { coat: 0x5a7d4c, hat: 0x364f4a, pants: 0x3c4b46, skin: 0xe8ac76, accessory: 0xf0d570 },
-  { coat: 0x537fa2, hat: 0xf1d98d, pants: 0x425b79, skin: 0xb4775a, accessory: 0xe7ecba },
-  { coat: 0xb35c62, hat: 0xd77571, pants: 0x4d6061, skin: 0xd8a274, accessory: 0xfddec3 },
-  { coat: 0xf1d572, hat: 0x557c51, pants: 0x617a55, skin: 0xd19062, accessory: 0xf5e9b3 },
-  { coat: 0x6b8099, hat: 0xf5f2df, pants: 0x485268, skin: 0xda986b, accessory: 0xf0c654 },
-];
 
 export function createPlanetRuntime({ canvas, onFrame, onInteract, onFerryArrival, onError }) {
   const nothing = () => {};
@@ -370,7 +275,7 @@ export function createPlanetRuntime({ canvas, onFrame, onInteract, onFerryArriva
     arrivalStart = null;
     event.preventDefault();
     const scale = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? viewport.height : 1;
-    zoom = clamp(zoom * Math.exp(-event.deltaY * scale * 0.0012), 0.74, 1.25);
+    zoom = clamp(zoom * Math.exp(-event.deltaY * scale * 0.0012), 0.74, 1.85);
   }, { passive: false });
   canvas.addEventListener('webglcontextlost', () => {
     renderer.setAnimationLoop(null);

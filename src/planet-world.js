@@ -1,8 +1,11 @@
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { RADIUS, normalAt, stops } from './planet-map.js';
 import { FERRY_DOCKS, HARBOUR_SITES, harbourShoreAt } from './harbour-sites.js';
 import { addHarbourLandmarks } from './harbour-models.js';
 import { addHarbourParks } from './harbour-parks.js';
+import { createToonMaterial, createInkEdges } from './toon-style.js';
+import { newspaperRack, stripedBag, produceCrate, bambooSteamer, eggWaffle, foldingStool } from './street-details.js';
 
 const radians = Math.PI / 180;
 const north = new THREE.Vector3(0, 1, 0);
@@ -242,6 +245,7 @@ function makeBatch() {
   const groups = new Map();
   const geometry = {
     box:new THREE.BoxGeometry(1,1,1),
+    softbox:new RoundedBoxGeometry(1,1,1,1,.035),
     drum:new THREE.CylinderGeometry(.5,.5,1,10),
     taper:new THREE.CylinderGeometry(.28,.5,1,8),
     prism:new THREE.CylinderGeometry(.40,.71,1,4).rotateY(Math.PI/4),
@@ -267,9 +271,7 @@ function makeBatch() {
   function flush(group) {
     const color=new THREE.Color();
     for(const {shape,detail,items} of groups.values()) {
-      const mesh=new THREE.InstancedMesh(geometry[shape],new THREE.MeshStandardMaterial({
-        roughness:detail?.86:.94
-      }),items.length);
+      const mesh=new THREE.InstancedMesh(geometry[shape],createToonMaterial(),items.length);
       for(let i=0;i<items.length;i++) {
         mesh.setColorAt(i,color.set(items[i][0]));
         mesh.setMatrixAt(i,items[i][1]);
@@ -277,12 +279,20 @@ function makeBatch() {
       mesh.castShadow=!detail;
       mesh.receiveShadow=true;
       group.add(mesh);
+      if(!detail && ['box','softbox','prism','roof'].includes(shape)) {
+        const scale=new THREE.Vector3();
+        const outlined=items.filter(([,matrix])=>{
+          scale.setFromMatrixScale(matrix);
+          return Math.max(scale.x,scale.z)>.65 && (scale.y>.65||shape==='roof');
+        }).map(([,matrix])=>matrix);
+        if(outlined.length) group.add(createInkEdges(geometry[shape],outlined,{opacity:.36,color:'#29413f'}));
+      }
     }
   }
   return {bind,flush};
 }
 
-function plaque(scene,direction,x,y,z,width,height,label,paper='#285b54',lift=0,heading=0,{vertical=false,neon=false}={}) {
+function plaque(scene,direction,x,y,z,width,height,label,paper='#285b54',lift=0,heading=0,{vertical=false,neon=false,subtitle=''}={}) {
   const canvas=document.createElement('canvas');
   canvas.width=vertical?96:320; canvas.height=vertical?320:96;
   const ctx=canvas.getContext('2d');
@@ -296,7 +306,13 @@ function plaque(scene,direction,x,y,z,width,height,label,paper='#285b54',lift=0,
   ctx.textAlign='center'; ctx.textBaseline='middle';
   if(neon) { ctx.shadowColor='#ff895b'; ctx.shadowBlur=9; }
   if(vertical) [...label].forEach((character,index)=>ctx.fillText(character,48,30+(index+.5)*260/label.length,76));
-  else ctx.fillText(label,160,48,300);
+  else {
+    ctx.fillText(label,160,subtitle?37:48,300);
+    if(subtitle) {
+      ctx.font='bold 18px sans-serif';
+      ctx.fillText(subtitle,160,76,285);
+    }
+  }
   const tex=new THREE.CanvasTexture(canvas);
   tex.colorSpace=THREE.SRGBColorSpace;
   const mesh=new THREE.Mesh(new THREE.PlaneGeometry(width,height),new THREE.MeshBasicMaterial({map:tex}));
@@ -310,27 +326,31 @@ function house(at,width,depth,levels,palette,{awning=false, balcony=false, roof=
   const [body,trim,dark,glass]=palette;
   const height=levels*.63+.14;
   box(dark,0,-.06,0,width+.10,.28,depth+.11);
-  box(body,0,height*.5-.08,0,width,height+.16,depth);
-  box(trim,0,height+.036,0,width+.16,.12,depth+.14);
+  at('softbox',body,0,height*.5-.08,0,width,height+.16,depth);
+  box(dark,0,height-.025,0,width+.18,.10,depth+.16);
+  box(trim,0,height+.060,0,width+.23,.13,depth+.21);
+  // Broad painted corners and a recessed base retain a readable toy-like silhouette.
+  for(const side of [-1,1]) box(trim,side*(width*.5-.045),height*.5,depth*.5+.026,.09,height,.075,0,true);
   if(roof) {
     at('roof',dark,0,height+.26,0,width+.31,.48,depth+.29);
     box(trim,0,height+.51,0,.73,.08,.12);
   } else {
     // A parapet, water tank and laundry make the same compact blocks read as tong lau.
     for(const side of [-1,1]) {
-      box(trim,0,height+.16,side*depth*.48,width,.20,.065,0,true);
-      box(trim,side*width*.48,height+.16,0,.065,.20,depth,0,true);
+      box(trim,0,height+.19,side*depth*.48,width,.23,.085,0,true);
+      box(trim,side*width*.48,height+.19,0,.085,.23,depth,0,true);
     }
     box(dark,width*.12,height+.16,-depth*.20,width*.40,.22,depth*.38);
     box(trim,width*.12,height+.29,-depth*.20,width*.44,.05,depth*.42);
-    at('drum','#8f9e91',-width*.27,height+.36,-depth*.20,.34,.39,.34,0,true);
-    at('drum','#c2c7ae',-width*.27,height+.56,-depth*.20,.36,.038,.36,0,true);
+    at('drum','#8f9e91',-width*.27,height+.39,-depth*.20,.38,.43,.38,0,true);
+    for(const y of [height+.22,height+.39,height+.60]) at('drum','#c2c7ae',-width*.27,y,-depth*.20,.40,.035,.40,0,true);
     if(balcony||shop) {
       for(const x of [-width*.34,width*.34]) box('#64796b',x,height+.50,depth*.25,.027,.67,.027,0,true);
       box('#c3b996',0,height+.74,depth*.25,width*.70,.014,.014,0,true);
       for(let i=0;i<3;i++) {
         const x=(i-1)*width*.20;
-        box(['#c48269','#e0d5ac','#7da99c'][i],x,height+.61,depth*.25,width*.13,.24,.018,0,true);
+        box(['#c48269','#e0d5ac','#7da99c'][i],x,height+.59-(i%2)*.035,depth*.25,width*.15,.27,.023,0,true);
+        if(i!==1) box(['#c48269','#e0d5ac','#7da99c'][i],x,height+.67,depth*.25,width*.23,.085,.023,0,true);
         box('#d1bd8f',x,height+.74,depth*.25,.025,.035,.033,0,true);
       }
     }
@@ -342,13 +362,15 @@ function house(at,width,depth,levels,palette,{awning=false, balcony=false, roof=
     const y=.35+j*.63;
     for(let i=0;i<cols;i++) {
       const x=(i+.5-cols*.5)*width/cols;
-      box(trim,x,y,depth*.5+.017,width/cols*.75,.32,.043,0,true);
-      box((i+j)%6===1?'#eac589':glass,x,y,depth*.5+.044,width/cols*.56,.235,.015,0,true);
+      box(dark,x,y-.012,depth*.5+.018,width/cols*.83,.37,.052,0,true);
+      box(trim,x,y,depth*.5+.046,width/cols*.75,.32,.043,0,true);
+      box((i+j)%6===1?'#eac589':glass,x,y,depth*.5+.073,width/cols*.56,.235,.018,0,true);
+      box(trim,x,y,depth*.5+.088,.021,.24,.018,0,true);
       box(glass,x,y,-depth*.5-.026,width/cols*.60,.235,.029,0,true);
       if(j>0) {
-        box(dark,x,y-.165,depth*.5+.047,width/cols*.75,.055,.09,0,true);
+        box(trim,x,y-.18,depth*.5+.079,width/cols*.84,.065,.13,0,true);
         if((i+j)%2===0) {
-          box('#b0af98',x,y-.14,depth*.5+.125,.16,.11,.17,0,true);
+          at('softbox','#b0af98',x,y-.14,depth*.5+.149,.18,.13,.18,0,true);
           box('#637970',x,y-.14,depth*.5+.215,.115,.063,.018,0,true);
         }
       }
@@ -363,6 +385,11 @@ function house(at,width,depth,levels,palette,{awning=false, balcony=false, roof=
       box(dark,0,y-.10,depth*.5+.382,width,.14,.028);
       for(let i=0;i<9;i++) box(trim,(i-4)*width*.107,y-.11,depth*.5+.415,.026,.21,.034,0,true);
     }
+  }
+  // One cream drainpipe per frontage is more legible than a forest of thin lines.
+  if(levels>2) {
+    box('#aaaf90',width*.44,height*.48,depth*.5+.11,.035,height*.93,.035,0,true);
+    box('#aaaf90',width*.39,.16,depth*.5+.11,.14,.035,.035,0,true);
   }
   if(shop) {
     box(dark,0,.29,depth*.5+.027,width*.85,.52,.07,0,true);
@@ -412,6 +439,14 @@ function teaShop(scene,direction,bind) {
   at('leaf','#dca35c',-.59,.54,1.32,.14,.075,.14,0,true);
   at('box','#31594f',.74,.29,1.19,.38,.51,.08,-.12,true);
   plaque(scene,direction,.74,.32,1.245,.30,.35,'奶茶','#31594f');
+  bambooSteamer(at,.45,1.25,.51,.65);
+  at('box','#8a6d4d',.45,.255,1.25,.45,.51,.37,0,true);
+  stripedBag(at,1.18,1.10,0,.86);
+  eggWaffle(at,-.58,1.34,.56,.58);
+  // A scalloped shop canopy and chunky menu board are visible from a passing stroll.
+  for(let i=0;i<8;i++) at('drum',i%2?'#cfb58b':'#557e6b',-.98+i*.28,.54,1.12,.25,.09,.15,0,true);
+  at('box','#ad9d7e',-1.08,.35,.86,.06,.70,.08,0,true);
+  plaque(scene,direction,-1.08,.63,.91,.32,.39,'凍啡','#31594f');
 }
 
 function ridgeTower(at,scale=1) {
@@ -499,7 +534,10 @@ function populate(scene) {
     house(bind(n,heading),w,d,floors,palettes[index%palettes.length],{awning:shop,balcony:index%3===0,roof:floors<3,shop});
     if(shop&&index%8===0) {
       plaque(scene,n,0,.81,d*.5+.39,w*.88,.23,['昌記士多','海記冰室','永安書局'][Math.floor(index/8)%3],'#5c6853',0,heading);
+      newspaperRack(bind(n,heading),-w*.57,d*.5+.19,0,.65);
     }
+    if(shop&&index%9===2) produceCrate(bind(n,heading),w*.52,d*.5+.16,0,.70);
+    if(shop&&index%13===0) stripedBag(bind(n,heading),w*.53,d*.5+.21,0,.72);
     if(index===5||index===25||index===32) {
       const signColor=index===25?'#315c60':'#78463f';
       plaque(scene,n,w*.5+.13,1.52,d*.5+.11,.28,1.02,index===25?'涼茶':'押',signColor,0,heading,{vertical:true,neon:true});
@@ -535,6 +573,11 @@ function populate(scene) {
   }
   postCounter('box','#537d63',.31,.64,-.13,.21,.27,.22,0,true);
   plaque(scene,oriented(stops[0],-1.38,-1.16),0,.30,.254,.69,.20,'街坊郵局','#477462');
+  const pierStreet=bind(oriented(stops[0],1.18,-1.10));
+  newspaperRack(pierStreet,0,0,0,.95);
+  foldingStool(pierStreet,.58,-.05,0,.85);
+  stripedBag(pierStreet,.55,.30,0,.72);
+  plaque(scene,oriented(stops[0],1.18,-1.10),0,.74,.075,.50,.10,'今日報紙','#3b645a');
   for(const {lon,lat,bank} of FERRY_DOCKS) {
     const heading=bank==='island'?Math.PI:0;
     plaque(scene,normalAt(lon,lat),0,.626,.485,1.07,.18,'天星小輪','#45715f',0,heading);
@@ -555,6 +598,10 @@ function populate(scene) {
   for(let i=0;i<4;i++) stand('box','#557666',.79,.82-i*.085,.36,.20,.017,.012,0,true);
   plaque(scene,station,0,.98,.421,1.38,.22,'叮叮電車');
   plaque(scene,station,-.82,.76,.43,.22,.30,'西行','#527464');
+  stand('box','#506b60',1.08,.69,-.19,.05,1.38,.05,0,true);
+  plaque(scene,station,1.08,1.31,-.16,.74,.24,'莊士敦道','#315c52',0,0,{subtitle:'JOHNSTON ROAD'});
+  stand('drum','#697e66',1.13,.22,.24,.27,.44,.27,0,true);
+  stand('drum','#a8aa82',1.13,.45,.24,.29,.04,.29,0,true);
   for(const shift of [-.26,.26]) {
     const tracks=range(-6.9,6.9,100).map(x=>oriented(tram,x,2.92+shift));
     trail(scene,tracks,.062,'#58645a',.079);
@@ -572,6 +619,19 @@ function populate(scene) {
     blueDetails('leaf','#6f9b71',x,.34,1.12,.32,.35,.29,0,true);
   }
   blueDetails('box','#d38469',.31,.28,.99,.016,.15,.019,0,true);
+  foldingStool(blueDetails,.86,1.17,0,.85);
+  stripedBag(blueDetails,.48,1.16,0,.72);
+  // Bamboo poles, flower boxes and rolled blinds give this facade its domestic scale.
+  for(const side of [-1,1]) {
+    blueDetails('box','#b59d6b',side*.92,1.22,1.36,.035,.66,.035,0,true);
+    blueDetails('box','#876a51',side*.91,.93,1.09,.41,.12,.18,0,true);
+    for(let i=0;i<3;i++) blueDetails('leaf',i%2?'#7e9c67':'#b59675',side*.91+(i-1)*.11,1.04,1.09,.16,.17,.15,0,true);
+  }
+  blueDetails('box','#a3a480',0,1.53,1.36,1.88,.021,.021,0,true);
+  for(const [i,color] of ['#d0bc8d','#af7160','#769b91'].entries()) {
+    blueDetails('box',color,-.49+i*.47,1.38,1.36,.29,.29,.025,0,true);
+    blueDetails('box','#d6c99b',-.49+i*.47,1.53,1.36,.023,.05,.031,0,true);
+  }
 
   for(let i=0;i<6;i++) {
     const anchor=oriented(market,(i-2.5)*1.22,1.93+.65*(i%2));
@@ -590,6 +650,20 @@ function populate(scene) {
       stall('box','#dfb26f',x,1.27,.36,.026,.08,.026,0,true);
     }
     if(i===1||i===4) plaque(scene,anchor,0,1.06,.452,.83,.20,i===1?'美姐魚蛋':'街坊鮮果','#845341');
+    if(i===0||i===4) {
+      produceCrate(stall,-.63,.20,0,.84);
+      produceCrate(stall,-.63,-.19,0,.84);
+    }
+    if(i===1) {
+      bambooSteamer(stall,.22,-.08,.55,.74);
+      foldingStool(stall,.64,.15,0,.84);
+      stripedBag(stall,.61,-.18,0,.73);
+    }
+    if(i===3) {
+      eggWaffle(stall,-.20,.12,.57,.85);
+      eggWaffle(stall,.15,-.06,.57,.85);
+      plaque(scene,anchor,0,1.06,.452,.83,.20,'雞蛋仔','#416c61');
+    }
   }
 
   const pavilionSite=HARBOUR_SITES.find(site=>site.id==='peak-pavilion');
@@ -818,7 +892,7 @@ function vehicle(scene,type) {
         depth:thickness,curveSegments:10,steps:1,bevelEnabled:true,bevelThickness:.027,bevelSize:.027,bevelSegments:1,
       });
       hullGeometry.rotateX(-Math.PI/2);
-      const hull=new THREE.Mesh(hullGeometry,new THREE.MeshStandardMaterial({color,roughness:.85}));
+      const hull=new THREE.Mesh(hullGeometry,createToonMaterial({color}));
       hull.position.y=y;
       group.add(hull);
     }

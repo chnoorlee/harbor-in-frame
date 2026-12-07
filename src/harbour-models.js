@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createToonMaterial } from './toon-style.js';
 import { HARBOUR_SITES } from './harbour-sites.js';
 
 const ink='#324855';
@@ -349,8 +350,8 @@ function avenue(draw, group, material) {
 export function addHarbourLandmarks(bind, place) {
   const finiteMaterials=new Map();
   const material=color=>{
-    if(!finiteMaterials.has(color)) finiteMaterials.set(color,new THREE.MeshStandardMaterial({
-      color,roughness:.81,side:THREE.DoubleSide,
+    if(!finiteMaterials.has(color)) finiteMaterials.set(color,createToonMaterial({
+      color,side:THREE.DoubleSide,
     }));
     return finiteMaterials.get(color);
   };
