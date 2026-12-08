@@ -890,7 +890,8 @@ export function createPlanetRuntime({ canvas, onFrame, onReviewFrame, onInteract
       // movement/collision in short steps even when a rendered frame is slow.
       for (let step = 0; step < Math.max(1, timing.steps); step++) updatePlayer(timing.stepDelta, motionOff);
       devices.update(delta, { motion: !motionOff });
-      crowd.update(delta,{playerNormal:normal,camera,active:mode==='play',motion:!motionOff,count:onReviewFrame?reviewOptions.crowd:6});
+      crowd.update(delta,{playerNormal:normal,camera,active:mode==='play',motion:!motionOff,count:onReviewFrame?reviewOptions.crowd:6,
+        portrait:conversation?.id==='hero'});
       updateCamera(delta, motionOff);
       if (onReviewFrame && reviewOptions.shot !== 'game') {
         const front=heading.clone(), right=new THREE.Vector3().crossVectors(normal,front).normalize();

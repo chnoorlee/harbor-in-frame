@@ -409,7 +409,7 @@ export function createStreetLife({ scene, makeCharacter, groundRadius, querySurf
     person.stalledFor = 0; person.cornerBest = Infinity;
   }
 
-  function update(delta, { playerNormal = null, camera = null, active = true, motion = true, count = 6 } = {}) {
+  function update(delta, { playerNormal = null, camera = null, active = true, motion = true, count = 6, portrait = false } = {}) {
     const dt = Number.isFinite(delta) ? clamp(delta, 0, .25) : 0;
     const enabledCount = clamp(Math.floor(Number.isFinite(count) ? count : 6), 0, 6);
     if (active) { time += dt; decisionTime += dt; }
@@ -429,7 +429,9 @@ export function createStreetLife({ scene, makeCharacter, groundRadius, querySurf
       if (!person.enabled) continue;
       if (active) move(person, dt, playerNormal); else person.actualSpeed = 0;
       place(person);
-      const visible = !camera || person.normal.dot(cameraNormal) > .05;
+      // A wardrobe/solo portrait needs a clear view of the courier. Keep each
+      // pedestrian's route and position intact while this paused shot is open.
+      const visible = !portrait && (!camera || person.normal.dot(cameraNormal) > .05);
       person.actor.root.visible = visible;
       person.poseTime += dt;
       const near = !camera || camera.position.distanceTo(person.actor.root.position) < 9;

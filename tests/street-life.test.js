@@ -56,6 +56,22 @@ test('waiting and paths pause without a background backlog, then resume smoothly
   assert.ok(after.people.every((person, i) => new Vector3(...person.normal).distanceTo(new Vector3(...paused.people[i].normal)) * 18 < .13));
 });
 
+test('solo portraits clear foreground pedestrians and restore them without resetting routes or positions', () => {
+  const { life, actors } = fixture();
+  for (let i = 0; i < 180; i++) life.update(1 / 60);
+  const before = life.snapshot();
+  for (let i = 0; i < 120; i++) life.update(1 / 60, { active: false, portrait: true });
+  assert.ok(actors.every(actor => !actor.root.visible), 'no pedestrian can obscure the courier portrait');
+  const paused = life.snapshot();
+  assert.equal(paused.count, 6, 'portraits do not remove or recreate the crowd');
+  assert.equal(paused.searchCount, before.searchCount);
+  assert.deepEqual(paused.people.map(p => [p.normal, p.destination, p.routeIndex, p.arrivals]),
+    before.people.map(p => [p.normal, p.destination, p.routeIndex, p.arrivals]));
+  life.update(0, { active: false, portrait: false });
+  assert.ok(actors.every(actor => actor.root.visible));
+  assert.deepEqual(life.snapshot().people.map(p => p.normal), before.people.map(p => p.normal));
+});
+
 test('reduced motion reaches the skeletal motion strength without changing route travel', () => {
   const full = fixture(), reduced = fixture();
   for (let i = 0; i < 300; i++) { full.life.update(1 / 60); reduced.life.update(1 / 60, { motion: false }); }
