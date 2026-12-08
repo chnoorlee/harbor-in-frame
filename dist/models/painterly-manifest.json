@@ -1,0 +1,125 @@
+{
+  "source": "scripts/export-painterly-characters.mjs",
+  "runtime": "src/painterly-cast.js",
+  "license": "Original project-authored procedural assets; no third-party character assets",
+  "coordinateSystem": "right-handed; +Y up, +Z forward; dimensions are authored units",
+  "wardrobe": "default visible outfit; alternate outfits remain in the editable source",
+  "assets": [
+    {
+      "name": "postie-painterly",
+      "file": "postie-painterly.glb",
+      "bytes": 896732,
+      "bones": 19,
+      "skinnedMeshes": 8,
+      "clips": [
+        {
+          "name": "idle",
+          "duration": 4.8
+        },
+        {
+          "name": "start",
+          "duration": 1.2
+        },
+        {
+          "name": "walk",
+          "duration": 1.2
+        },
+        {
+          "name": "run",
+          "duration": 0.82
+        },
+        {
+          "name": "stop",
+          "duration": 1.2
+        },
+        {
+          "name": "turn",
+          "duration": 1.2
+        },
+        {
+          "name": "offer",
+          "duration": 1.2
+        },
+        {
+          "name": "receive",
+          "duration": 1.2
+        },
+        {
+          "name": "read",
+          "duration": 2.4
+        },
+        {
+          "name": "operate",
+          "duration": 1.2
+        }
+      ],
+      "dimensions": {
+        "height": 1.903,
+        "halfWidth": 0.39,
+        "hipHeight": 0.976,
+        "thigh": 0.43,
+        "shin": 0.43,
+        "stanceWidth": 0.22685999999999998,
+        "soleHeight": 0.075
+      }
+    },
+    {
+      "name": "zhou-painterly",
+      "file": "zhou-painterly.glb",
+      "bytes": 895108,
+      "bones": 19,
+      "skinnedMeshes": 8,
+      "clips": [
+        {
+          "name": "idle",
+          "duration": 4.8
+        },
+        {
+          "name": "start",
+          "duration": 1.2
+        },
+        {
+          "name": "walk",
+          "duration": 1.2
+        },
+        {
+          "name": "run",
+          "duration": 0.82
+        },
+        {
+          "name": "stop",
+          "duration": 1.2
+        },
+        {
+          "name": "turn",
+          "duration": 1.2
+        },
+        {
+          "name": "offer",
+          "duration": 1.2
+        },
+        {
+          "name": "receive",
+          "duration": 1.2
+        },
+        {
+          "name": "read",
+          "duration": 2.4
+        },
+        {
+          "name": "operate",
+          "duration": 1.2
+        }
+      ],
+      "dimensions": {
+        "height": 1.8820000000000001,
+        "halfWidth": 0.349,
+        "hipHeight": 0.954,
+        "thigh": 0.421,
+        "shin": 0.414,
+        "stanceWidth": 0.24053999999999998,
+        "soleHeight": 0.075
+      }
+    }
+  ]
+}

@@ -1,3 +1,4 @@
+import { installReviewCapture } from './review-capture.js';
 // Local review tooling. This module is loaded only by the DEV + ?review branch.
 const PRESETS = [
   { id: 'pier-start', label: '碼頭起點 · 0 封', location: [-8.6, -17.6], step: 0 },
@@ -8,7 +9,7 @@ const PRESETS = [
   { id: 'boc-corner', label: '中銀轉角 · 遮擋案例', location: [14, -23.5], step: 1 },
 ];
 
-export function installBaselineReview({ getState, applyPreset }) {
+export function installBaselineReview({ getState, applyPreset, setReview }) {
   const panel = document.createElement('details');
   panel.id = 'baseline-review';
   panel.open = true;
@@ -47,5 +48,6 @@ export function installBaselineReview({ getState, applyPreset }) {
   });
   panel.append(title, note, presets, record, output);
   document.body.append(panel);
-  return { update(value) { frame = value; } };
+  const captureTools = installReviewCapture({panel,canvas:document.getElementById('world'),setReview,getState});
+  return { update(value) { frame = value; captureTools.update(value); } };
 }

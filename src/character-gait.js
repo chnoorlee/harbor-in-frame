@@ -4,14 +4,25 @@ const clamp01 = value => Math.max(0, Math.min(1, Number.isFinite(value) ? value 
 const mix = (a, b, t) => a + (b - a) * t;
 const ease = t => { const x = clamp01(t); return x * x * (3 - 2 * x); };
 
-function proportions(run) {
-  return { reach: mix(.46, .54, run), stance: mix(.52, .50, run), clearance: mix(.056, .095, run) };
+function lengths(options = {}) {
+  return {
+    thigh: Number.isFinite(options.thigh) && options.thigh > 0 ? options.thigh : THIGH,
+    shin: Number.isFinite(options.shin) && options.shin > 0 ? options.shin : SHIN,
+  };
+}
+
+function proportions(run, options = {}) {
+  const { thigh, shin } = lengths(options);
+  const ratio = (thigh + shin) / (THIGH + SHIN);
+  const strideScale = Number.isFinite(options.strideScale) && options.strideScale > 0 ? options.strideScale : 1;
+  return { reach: (options.reach ?? mix(.46, .54, run) * ratio) * strideScale,
+    stance: mix(.52, .50, run), clearance: options.clearance ?? mix(.056, .095, run) * ratio };
 }
 
 /** Distance travelled during a complete left/right cycle, in authored model
  * units. The clock uses this same distance so planted shoes do not skate. */
-export function characterStrideLength(strength = 1, run = 0) {
-  const { reach, stance } = proportions(clamp01(run));
+export function characterStrideLength(strength = 1, run = 0, options = {}) {
+  const { reach, stance } = proportions(clamp01(run), options);
   return 2 * reach * clamp01(strength) / stance;
 }
 
@@ -38,10 +49,11 @@ function soleAngle(fraction, stance) {
  * a positive knee X rotation folds the shin behind the thigh. Phase is the
  * complete cycle angle in radians; strength and the optional run blend are
  * 0..1. The model still resolves vertical contact from its actual shoe mesh. */
-export function sampleCharacterGait(phase, strength, run = 0) {
+export function sampleCharacterGait(phase, strength, run = 0, options = {}) {
+  const { thigh, shin } = lengths(options);
   const amount = clamp01(strength), running = clamp01(run) * amount;
   const angle = amount > 0 && Number.isFinite(phase) ? ((phase % TAU) + TAU) % TAU : 0;
-  const { reach, stance, clearance } = proportions(running);
+  const { reach, stance, clearance } = proportions(running, options);
   const body = {
     x: -.022 * amount - .018 * running,
     y: .020 * Math.cos(angle) * amount,
@@ -52,23 +64,24 @@ export function sampleCharacterGait(phase, strength, run = 0) {
     const footPhase = (angle / TAU + index * .5) % 1;
     const supported = footPhase <= stance;
     const restHip = index === 0 ? -.028 : -.012, restKnee = index === 0 ? .055 : .085;
-    const restingZ = -THIGH * Math.sin(restHip) - SHIN * Math.sin(restHip + restKnee);
+    const restingZ = -thigh * Math.sin(restHip) - shin * Math.sin(restHip + restKnee);
     const z = restingZ * (1 - amount) + trajectory(footPhase, reach * amount, stance);
     // A softly yielding support knee and a low recovery arc replace the old
     // high-knee kick. Solve both joints from the ankle path, not independent
     // angle curves that change the foot's speed in unpredictable ways.
     const plantedKnee = mix(restKnee, .075 + .07 * Math.sin(Math.PI * Math.min(footPhase, stance) / stance) ** 2, amount);
-    const legLengthSquared = THIGH ** 2 + SHIN ** 2 + 2 * THIGH * SHIN * Math.cos(plantedKnee);
+    const legLengthSquared = thigh ** 2 + shin ** 2 + 2 * thigh * shin * Math.cos(plantedKnee);
     const lift = supported ? 0 : clearance * amount * Math.sin(Math.PI * (footPhase - stance) / (1 - stance)) ** 2;
     const y = -Math.sqrt(Math.max(.01, legLengthSquared - z * z)) + lift;
-    const cosine = Math.max(-1, Math.min(1, (y * y + z * z - THIGH ** 2 - SHIN ** 2) / (2 * THIGH * SHIN)));
+    const cosine = Math.max(-1, Math.min(1, (y * y + z * z - thigh ** 2 - shin ** 2) / (2 * thigh * shin)));
     const knee = Math.acos(cosine);
-    const hip = Math.atan2(-z, -y) - Math.atan2(SHIN * Math.sin(knee), THIGH + SHIN * Math.cos(knee)) - body.x;
+    const hip = Math.atan2(-z, -y) - Math.atan2(shin * Math.sin(knee), thigh + shin * Math.cos(knee)) - body.x;
     const solePitch = soleAngle(footPhase, stance) * amount;
     const armAngle = angle + index * Math.PI - .24;
     return {
       phase: footPhase,
       stance: supported,
+      ankle: { y, z },
       hip,
       knee,
       foot: solePitch - hip - knee - body.x,

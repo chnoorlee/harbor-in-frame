@@ -260,7 +260,7 @@ function sync() {
   runtime?.setMode(panel.open ? 'paused' : active ? 'play' : 'intro');
   navTarget = navigationTarget(target(), lastFrame?.position ?? state.position);
   runtime?.setTarget(navTarget?.id ?? null);
-  runtime?.setFlags({ completed: stops.slice(0, state.step).map(({ id }) => id), deviceProgress: state.deviceProgress, beaconLit: state.step === stops.length, awaitingArrival, trail: false, atmosphere: state.atmosphere });
+  runtime?.setFlags({storyRun:state.run,questStep:state.step, completed: stops.slice(0, state.step).map(({ id }) => id), deviceProgress: state.deviceProgress, beaconLit: state.step === stops.length, awaitingArrival, trail: false, atmosphere: state.atmosphere });
   updateLabels();
 }
 
@@ -311,6 +311,7 @@ function showDialogue(id, name, title, text, actions) {
       : actions;
     next.forEach((action, index) => index ? action.classList.add('secondary-action') : advanceButton(action));
     openPanel(name, title, [paragraph(pages[cursor])], next, { kind: 'dialogue', conversationId: id });
+    runtime?.setDialoguePage?.(id,cursor);
   }
   render();
 }
@@ -391,9 +392,16 @@ function watchArrival() {
 
 function showEvent(place, story) {
   const device = devicePlaces.find(({ quest }) => quest === place.id);
+  let accepting=false; const run=state.run;
   showDialogue(place.id, story.npc, story.title, story.greeting, [
-    button(device ? '接過這封信' : story.action, () => {
+    button(device ? '接過這封信' : story.action, async () => {
       if (!device) return startPuzzle(place, story);
+      if(place.id==='pier') {
+        if(accepting) {runtime.skipPerformance();return;}
+        accepting=true; notify('周伯把其餘五封信交給你。再按一次可略過動作。');
+        const received=await runtime.acceptLetter(); accepting=false;
+        if(!received || state.run!==run || stops[state.step]!==place) return;
+      }
       state.deviceProgress = beginDevice(state.deviceProgress, place.id, state.step);
       pinned = null;
       save({ report: true });
@@ -1020,11 +1028,12 @@ sync();
 // removes this development-only import from production builds.
 if (reviewMode) void import('./baseline-review.js').then(({ installBaselineReview }) => {
   reviewTools = installBaselineReview({
+    setReview: options => runtime.setReview(options),
     getState: () => ({ step: state.step, deviceProgress: state.deviceProgress, outfit: state.outfit, atmosphere: state.atmosphere, sound: state.sound,
       panel: panel.open ? { kind: panel.dataset.kind, title: el('panel-title').textContent } : null }),
     applyPreset(preset) {
       if (panel.open) panel.close();
-      state = { ...freshState(), run: 'baseline-' + preset.id, started: true, step: preset.step,
+      state = { ...freshState(), run: 'baseline-' + preset.id + '-' + Date.now(), started: true, step: preset.step,
         position: normalAt(...preset.location).toArray(), atmosphere: { time: 'day', weather: 'clear' } };
       state.deviceProgress = normalizeDeviceProgress(null, state.step);
       active = true;

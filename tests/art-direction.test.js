@@ -206,7 +206,9 @@ test('the actual dressed courier fits the follow and wardrobe cameras in landsca
             if (!mesh.isMesh || !mesh.material.isMeshToonMaterial) return;
             const vertices = mesh.geometry.attributes.position;
             for (let i = 0; i < vertices.count; i++) {
-              point.fromBufferAttribute(vertices, i).applyMatrix4(mesh.matrixWorld).project(camera);
+              // Mesh.getVertexPosition includes skin weights and morph targets;
+              // raw bind vertices no longer describe the visible garment pose.
+              mesh.getVertexPosition(i, point).applyMatrix4(mesh.matrixWorld).project(camera);
               assert.ok(Number.isFinite(point.x + point.y + point.z), `${kind}: invalid model projection`);
               assert.ok(Math.abs(point.x) < .99 && Math.abs(point.y) < .99 && point.z > -1 && point.z < 1,
                 `${kind} / ${aspect} / outfit ${outfit} / step ${step}: visible ${mesh.name || 'body'} geometry is cropped`);

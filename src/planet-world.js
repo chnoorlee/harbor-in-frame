@@ -7,6 +7,7 @@ import { addHarbourParks } from './harbour-parks.js';
 import { createToonMaterial, createInkEdges } from './toon-style.js';
 import { createHarbourAtmosphere } from './harbour-atmosphere.js';
 import { newspaperRack, stripedBag, produceCrate, bambooSteamer, eggWaffle, foldingStool } from './street-details.js';
+import { createHarbourWorkProps } from './harbour-work-props.js';
 
 const radians = Math.PI / 180;
 const north = new THREE.Vector3(0, 1, 0);
@@ -135,6 +136,7 @@ function addSurface(scene) {
   geometry.computeVertexNormals();
   const globe = new THREE.Mesh(geometry, createToonMaterial({vertexColors:true,surface:'landscape'}));
   globe.receiveShadow = true;
+  globe.userData.terrainSurface = true;
   scene.add(globe);
 }
 
@@ -159,12 +161,16 @@ function addPaintedSky(scene) {
       }
       void main(){
         vec3 p=normalize(vDirection)*5.;
-        float n=noise(p)+.25*noise(p*3.1)+.075*noise(p*12.7);
-        float width=max(fwidth(n),.001);
-        float fill=smoothstep(.67-width,.67+width,n);
-        float line=1.-smoothstep(width*.6,width*2.2,abs(n-.67));
-        vec3 color=mix(skyColor,cloudColor,fill);
-        color=mix(color,contourColor,line*.6);
+        float n=noise(p)+.18*noise(p*3.1);
+        // A narrow antialiased silhouette keeps the sky a painted shape. The
+        // former wide noise blend looked like out-of-focus bokeh behind faces.
+        float width=max(fwidth(n)*.8,.003);
+        float fill=smoothstep(.65-width,.65+width,n);
+        float cloudPlane=smoothstep(.735-width*2.,.765+width*2.,n);
+        float brush=noise(p*vec3(3.5,15.,3.5))-.5;
+        vec3 cloud=mix(mix(cloudColor,contourColor,.12),cloudColor,cloudPlane);
+        cloud*=1.+brush*.022;
+        vec3 color=mix(skyColor,cloud,fill);
         gl_FragColor=vec4(color,1.);
         #include <colorspace_fragment>
       }`,
@@ -212,13 +218,14 @@ function trail(scene, directions, width, color, lift = .028) {
 function createGroundSampler(scene) {
   const resolution=32;
   const cells=new Map();
+  const terrainCells=new Map();
   const axis=value=>Math.max(0,Math.min(resolution-1,Math.floor((value+1)*resolution*.5)));
   const key=(x,y,z)=>(x*resolution+y)*resolution+z;
   const a=new THREE.Vector3(), b=new THREE.Vector3(), c=new THREE.Vector3();
   const na=new THREE.Vector3(), nb=new THREE.Vector3(), nc=new THREE.Vector3();
   const matrix=new THREE.Matrix4(), instance=new THREE.Matrix4();
 
-  function addGeometry(geometry,transform) {
+  function addGeometry(geometry,transform,destination=cells) {
     const positions=geometry.attributes.position, indices=geometry.index;
     const count=indices?indices.count:positions.count;
     for(let i=0;i<count;i+=3) {
@@ -235,8 +242,8 @@ function createGroundSampler(scene) {
       const triangle=[a.clone(),b.clone(),c.clone()];
       for(let x=minX;x<=maxX;x++) for(let y=minY;y<=maxY;y++) for(let z=minZ;z<=maxZ;z++) {
         const id=key(x,y,z);
-        if(!cells.has(id)) cells.set(id,[]);
-        cells.get(id).push(triangle);
+        if(!destination.has(id)) destination.set(id,[]);
+        destination.get(id).push(triangle);
       }
     }
   }
@@ -244,6 +251,7 @@ function createGroundSampler(scene) {
   scene.updateMatrixWorld(true);
   scene.traverse(mesh=>{
     if(mesh.userData.walkableSurface) addGeometry(mesh.geometry,mesh.matrixWorld);
+    if(mesh.userData.terrainSurface) addGeometry(mesh.geometry,mesh.matrixWorld,terrainCells);
     for(const index of mesh.userData.walkableInstances??[]) {
       mesh.getMatrixAt(index,instance);
       matrix.multiplyMatrices(mesh.matrixWorld,instance);
@@ -251,7 +259,8 @@ function createGroundSampler(scene) {
     }
   });
   const ray=new THREE.Ray(), hit=new THREE.Vector3();
-  return direction=>{
+  const edge=new THREE.Vector3(), contactNormal=new THREE.Vector3(), direction=new THREE.Vector3();
+  const groundRadius=direction=>{
     let radius=surfaceRadius(direction);
     const triangles=cells.get(key(axis(direction.x),axis(direction.y),axis(direction.z)));
     if(!triangles) return radius;
@@ -261,6 +270,29 @@ function createGroundSampler(scene) {
     }
     return radius;
   };
+  groundRadius.sample=(pointOrNormal,out={point:new THREE.Vector3(),normal:new THREE.Vector3(),surfaceId:'harbour-ground'})=>{
+    if(!pointOrNormal || !Number.isFinite(pointOrNormal.x+pointOrNormal.y+pointOrNormal.z) || pointOrNormal.lengthSq()<1e-10) return null;
+    direction.copy(pointOrNormal).normalize();
+    if(!canWalk(direction)) return null;
+    const id=key(axis(direction.x),axis(direction.y),axis(direction.z));
+    ray.direction.copy(direction);
+    let radius=-Infinity;
+    for(const collection of [terrainCells.get(id),cells.get(id)]) for(const triangle of collection??[]) {
+      const [a,b,c]=triangle;
+      if(!ray.intersectTriangle(a,b,c,false,hit)) continue;
+      const distance=hit.dot(direction);
+      if(distance<=radius) continue;
+      radius=distance;
+      out.point.copy(hit);
+      contactNormal.subVectors(b,a).cross(edge.subVectors(c,a)).normalize();
+      if(contactNormal.dot(direction)<0) contactNormal.negate();
+      out.normal.copy(contactNormal);
+    }
+    if(!Number.isFinite(radius)) return null;
+    out.surfaceId='harbour-ground';
+    return out;
+  };
+  return groundRadius;
 }
 
 function range(from,to,count) {
@@ -335,9 +367,9 @@ function makeBatch() {
   };
   const posed = new THREE.Object3D();
   const yaw = new THREE.Quaternion();
-  function part(anchor,rotation,shape,color,x,y,z,w,h,d,turn=0,detail=false,walkable=false,glow=0) {
-    const key = shape + (detail ? '-details' : '');
-    if (!groups.has(key)) groups.set(key,{shape,detail,items:[]});
+  function part(anchor,rotation,shape,color,x,y,z,w,h,d,turn=0,detail=false,walkable=false,glow=0,surface=null) {
+    const key = shape + (detail ? '-details' : '') + (surface ? '-'+surface : '');
+    if (!groups.has(key)) groups.set(key,{shape,detail,surface,items:[]});
     posed.position.set(x,y,z).applyQuaternion(rotation).add(anchor);
     posed.quaternion.copy(rotation);
     if (turn) posed.quaternion.multiply(yaw.setFromAxisAngle(north,turn));
@@ -350,10 +382,10 @@ function makeBatch() {
   }
   function flush(group) {
     const color=new THREE.Color();
-    for(const {shape,detail,items} of groups.values()) {
+    for(const {shape,detail,surface,items} of groups.values()) {
       const meshGeometry=geometry[shape].clone();
       meshGeometry.setAttribute('nightGlow',new THREE.InstancedBufferAttribute(new Float32Array(items.map(item=>item[3])),1));
-      const mesh=new THREE.InstancedMesh(meshGeometry,createToonMaterial({surface:['leaf','rock'].includes(shape)?'foliage':detail?'soft':'plaster'}),items.length);
+      const mesh=new THREE.InstancedMesh(meshGeometry,createToonMaterial({surface:surface??(['leaf','rock'].includes(shape)?'foliage':detail?'soft':'plaster')}),items.length);
       for(let i=0;i<items.length;i++) {
         mesh.setColorAt(i,color.set(items[i][0]));
         mesh.setMatrixAt(i,items[i][1]);
@@ -370,7 +402,7 @@ function makeBatch() {
           const ledge=Math.max(scale.x,scale.z)>.75 && scale.y>.09 && Math.min(scale.x,scale.z)>.12;
           return wall||ledge||shape==='roof';
         }).map(([,matrix])=>matrix);
-        if(outlined.length) group.add(createInkEdges(geometry[shape],outlined,{opacity:.88,color:'#303634',wobble:.007}));
+        if(outlined.length) group.add(createInkEdges(geometry[shape],outlined,{opacity:.43,color:'#626957',wobble:.0045,width:.8}));
       }
     }
   }
@@ -567,7 +599,7 @@ function ridgeTower(at,scale=1) {
 }
 
 function tree(at,size,index) {
-  at('taper','#755d43',0,size*.32,0,.15*size,size*.74,.16*size);
+  at('taper','#755d43',0,size*.32,0,.15*size,size*.74,.16*size,0,false,false,0,'wood');
   at('leaf',pineColors[index%6],0,size*.87,0,size*.82,size*.97,size*.82,index*.39);
   at('leaf',pineColors[(index+2)%6],size*.22,size*.91,-size*.07,size*.65,size*.72,size*.63,index*.29);
   if(index%4!==1) at('leaf',pineColors[(index+1)%6],-size*.19,size*1.04,size*.08,size*.59,size*.69,size*.65,index*.81);
@@ -1037,8 +1069,8 @@ function vehicle(scene,type) {
 }
 
 export function createPlanetWorld(scene) {
-  const ambient=new THREE.HemisphereLight('#fffef0','#b5c8bc',1.8);
-  const key=new THREE.DirectionalLight('#fff9e9',2.8);
+  const ambient=new THREE.HemisphereLight('#e9ecd9','#798e92',1.65);
+  const key=new THREE.DirectionalLight('#fff0cf',2.6);
   key.position.set(-12,27,25);
   key.castShadow=true;
   key.shadow.mapSize.set(2048,2048);
@@ -1054,6 +1086,11 @@ export function createPlanetWorld(scene) {
   addSurface(scene);
   infrastructure(scene);
   const beacon=populate(scene);
+  const workProps=createHarbourWorkProps();
+  const workDirection=offset(normalAt(stops[0].lon,stops[0].lat),-1.38,-1.16);
+  workProps.position.copy(radialPosition(workDirection));
+  workProps.quaternion.copy(tangent(workDirection));
+  scene.add(workProps);
   const groundRadius=createGroundSampler(scene);
   const lights=signalLights(scene,beacon);
   const water=waterMarks(scene);
@@ -1112,5 +1149,5 @@ export function createPlanetWorld(scene) {
     }
   }
   animate(0);
-  return {animate,surfaceRadius,groundRadius,canWalk,atmosphere};
+  return {animate,surfaceRadius,groundRadius,sampleGround:groundRadius.sample,canWalk,atmosphere,workProps};
 }

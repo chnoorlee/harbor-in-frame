@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-/** Thin depth contours complement the baked, broken architectural pen lines.
+/** Selective depth contours complement the actual painted scene materials.
  * The scene keeps its own materials, lighting, transparency and world geometry.
  * A single colour/depth pass also avoids drawing every low-poly triangle.
  */
@@ -22,8 +22,7 @@ export function createInkRenderer(renderer) {
     pixel: {value: new THREE.Vector2(1, 1)},
     cameraNear: {value: .12},
     cameraFar: {value: 320},
-    inverseViewProjection: {value: new THREE.Matrix4()},
-    ink: {value: new THREE.Color('#303634')},
+    ink: {value: new THREE.Color('#586357')},
   };
   const material = new THREE.ShaderMaterial({
     uniforms,
@@ -36,10 +35,8 @@ export function createInkRenderer(renderer) {
       uniform sampler2D image, depth;
       uniform vec2 pixel;
       uniform float cameraNear,cameraFar;
-      uniform mat4 inverseViewProjection;
       uniform vec3 ink;
       float viewDepth(float d){ return cameraNear*cameraFar/(cameraFar-(cameraFar-cameraNear)*d); }
-      float hash(vec3 p){ p=fract(p*.1031); p+=dot(p,p.yzx+33.33); return fract((p.x+p.y)*p.z); }
       void main(){
         vec4 source=texture2D(image,vUv);
         float d=texture2D(depth,vUv).x;
@@ -61,14 +58,13 @@ export function createInkRenderer(renderer) {
           // Ink material changes such as window frames, but leave the two
           // illumination tones clear: a cel shadow is not a drawn polygon edge.
           float pigment=length(normalize(source.rgb+vec3(.001))-normalize(nc+vec3(.001)));
-          detail=max(detail,smoothstep(.16,.40,contrast)*smoothstep(.08,.24,pigment)*.38);
+          detail=max(detail,smoothstep(.20,.48,contrast)*smoothstep(.10,.28,pigment)*.12);
         }
-        vec4 p=inverseViewProjection*vec4(vUv*2.-1.,d*2.-1.,1.);
-        vec3 worldPoint=p.xyz/max(abs(p.w),.0001);
-        float pressure=.87+.13*hash(floor(worldPoint*47.));
-        float strength=max(edge*.90,detail)*pressure;
-        // Sky is already a two-colour drawing and must retain its pale clouds.
-        if(d>.999999) strength*=.68;
+        // Form and temperature already live in the materials. Keep only a soft
+        // close-range contour; don't apply moving world-space grain to actors.
+        float distant=1.-smoothstep(3.,22.,z)*.78;
+        float strength=max(edge*.32,detail)*distant;
+        if(d>.999999) strength=0.;
         vec3 outlined=mix(source.rgb,min(source.rgb,ink),strength);
         gl_FragColor=vec4(outlined,source.a);
         #include <colorspace_fragment>
@@ -80,22 +76,23 @@ export function createInkRenderer(renderer) {
   quad.frustumCulled = false;
   screen.add(quad);
   let disposed = false;
+  let enabled = true;
 
   function setSize() {
     renderer.getDrawingBufferSize(bufferSize);
     const width = Math.max(1, Math.round(bufferSize.x));
     const height = Math.max(1, Math.round(bufferSize.y));
     target.setSize(width, height);
-    const penWidth = 1.0 * renderer.getPixelRatio();
+    const penWidth = .8 * renderer.getPixelRatio();
     uniforms.pixel.value.set(penWidth / width, penWidth / height);
   }
   setSize();
 
   function render(scene, viewCamera) {
     if (disposed) return;
+    if (!enabled) { renderer.render(scene, viewCamera); return; }
     uniforms.cameraNear.value = viewCamera.near;
     uniforms.cameraFar.value = viewCamera.far;
-    uniforms.inverseViewProjection.value.multiplyMatrices(viewCamera.matrixWorld, viewCamera.projectionMatrixInverse);
     const previousTarget = renderer.getRenderTarget();
     renderer.setRenderTarget(target);
     renderer.render(scene, viewCamera);
@@ -110,5 +107,5 @@ export function createInkRenderer(renderer) {
     material.dispose();
     quad.geometry.dispose();
   }
-  return {render, setSize, dispose};
+  return {render, setSize, dispose, setEnabled(value) { enabled = value !== false; }, get enabled() { return enabled; }};
 }

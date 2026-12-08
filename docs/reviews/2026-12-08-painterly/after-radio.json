@@ -1,0 +1,981 @@
+{
+  "capturedAt": "2026-12-08T05:56:29.931Z",
+  "preset": "pier-safe-approach",
+  "state": {
+    "step": 0,
+    "deviceProgress": {
+      "pier": {
+        "phase": "ready",
+        "channel": 2
+      },
+      "tram": {
+        "phase": "sealed"
+      }
+    },
+    "outfit": {
+      "hair": 0,
+      "top": 0,
+      "bottom": 0,
+      "shoes": 0
+    },
+    "atmosphere": {
+      "time": "day",
+      "weather": "clear"
+    },
+    "sound": false,
+    "panel": {
+      "kind": "device",
+      "title": "碼頭對講機"
+    }
+  },
+  "position": [
+    0.07707954657986169,
+    -0.30105931631671967,
+    0.9504851558851156
+  ],
+  "heading": [
+    0.14996407345092494,
+    0.9459766412668135,
+    0.2874699477363923
+  ],
+  "worldTime": 51.071660000000264,
+  "mode": "paused",
+  "viewport": {
+    "width": 1280,
+    "height": 720,
+    "deviceDpr": 1.5,
+    "renderDpr": 1,
+    "drawingWidth": 1280,
+    "drawingHeight": 720
+  },
+  "camera": {
+    "eye": [
+      2.849977499150396,
+      -5.902587296653329,
+      17.739583142849146
+    ],
+    "quaternion": [
+      0.6225110994532163,
+      0.3524448648530761,
+      0.49405516844300473,
+      0.49413767194072444
+    ],
+    "fov": 48.00000005184181,
+    "aspect": 1.7777777777777777,
+    "near": 0.035,
+    "view": {
+      "enabled": true,
+      "fullWidth": 1280,
+      "fullHeight": 720,
+      "offsetX": 153.5999999992698,
+      "offsetY": 71.99999999240175,
+      "width": 1280,
+      "height": 720
+    }
+  },
+  "reducedMotion": false,
+  "footSupport": {
+    "state": "interact",
+    "pelvisOffset": -0.005509732816903279,
+    "feet": [
+      {
+        "index": 0,
+        "phase": 0.24367109788408103,
+        "stance": true,
+        "mode": "planted",
+        "reason": null,
+        "lockWeight": 1,
+        "contact": true,
+        "stableSupport": true,
+        "anchor": [
+          1.4270524766817498,
+          -5.466290764051663,
+          17.40546113090171
+        ],
+        "normal": [
+          0.05933647179612057,
+          -0.2732999066493309,
+          0.9600970493342094
+        ],
+        "target": [
+          1.4270524766817498,
+          -5.466290764051663,
+          17.40546113090171
+        ],
+        "supportId": null,
+        "drift": 0.0025458981628636115,
+        "actual": [
+          1.4293608559826296,
+          -5.470681507897414,
+          17.414097826803378
+        ],
+        "maxDrift": 0.0033537096077496087,
+        "meanDrift": 0.0004611772579828662,
+        "measuredSamples": 4872
+      },
+      {
+        "index": 1,
+        "phase": 0.743671097884081,
+        "stance": true,
+        "mode": "planted",
+        "reason": null,
+        "lockWeight": 1,
+        "contact": true,
+        "stableSupport": true,
+        "anchor": [
+          1.3697196614139397,
+          -5.509445622074133,
+          17.396719526927924
+        ],
+        "normal": [
+          0.05770502258178402,
+          -0.27191532259313483,
+          0.9605895001028834
+        ],
+        "target": [
+          1.3697196614139397,
+          -5.509445622074133,
+          17.396719526927924
+        ],
+        "supportId": null,
+        "drift": 0.0011001419177727515,
+        "actual": [
+          1.3711860229173918,
+          -5.511223989563084,
+          17.40279412841694
+        ],
+        "maxDrift": 0.004456853492317542,
+        "meanDrift": 0.0006338974673240853,
+        "measuredSamples": 4892
+      }
+    ]
+  },
+  "performance": {
+    "phase": "idle",
+    "owners": {
+      "pier": "tray",
+      "tram": "bag",
+      "blue": "bag",
+      "market": "bag",
+      "peak": "bag",
+      "lighthouse": "bag"
+    },
+    "handSeparation": 0.603759584041895,
+    "letters": [
+      {
+        "id": "pier",
+        "owner": "tray",
+        "visible": true,
+        "openFraction": 0
+      },
+      {
+        "id": "tram",
+        "owner": "bag",
+        "visible": false
+      },
+      {
+        "id": "blue",
+        "owner": "bag",
+        "visible": false
+      },
+      {
+        "id": "market",
+        "owner": "bag",
+        "visible": false
+      },
+      {
+        "id": "peak",
+        "owner": "bag",
+        "visible": false
+      },
+      {
+        "id": "lighthouse",
+        "owner": "bag",
+        "visible": false
+      }
+    ],
+    "deviceContactError": 9.930136612989092e-16
+  },
+  "crowd": {
+    "count": 6,
+    "queueLength": 0,
+    "searchCount": 10,
+    "maxSearchesPerTick": 1,
+    "cachedSegments": 10,
+    "cachedWalkabilityCells": 3992,
+    "graphBuildMilliseconds": 101.5,
+    "maximumExpandedNodes": 136,
+    "pathSearchMilliseconds": {
+      "maximum": 1.1000000089406967,
+      "mean": 0.6000000014901161
+    },
+    "routes": [
+      {
+        "id": "pier-waiting",
+        "activity": "等船、看船、離開候船處",
+        "graphNodes": 141,
+        "graphEdges": 496,
+        "points": [
+          {
+            "name": "碼頭入口",
+            "normal": [
+              -0.06575534642349468,
+              -0.3338068592337709,
+              0.9403452637968736
+            ],
+            "lon": -4.000000000000001,
+            "lat": -19.5
+          },
+          {
+            "name": "候船點",
+            "normal": [
+              0.008200261012848266,
+              -0.3420201433256687,
+              0.939656840170288
+            ],
+            "lon": 0.5,
+            "lat": -20
+          },
+          {
+            "name": "碼頭外側",
+            "normal": [
+              0.08189960831908934,
+              -0.3420201433256687,
+              0.9361168066628592
+            ],
+            "lon": 5,
+            "lat": -20
+          }
+        ]
+      },
+      {
+        "id": "promenade",
+        "activity": "沿海散步、欄杆旁停留、折返",
+        "graphNodes": 190,
+        "graphEdges": 639,
+        "points": [
+          {
+            "name": "海邊步道",
+            "normal": [
+              -0.23170831975602524,
+              -0.2874970763596973,
+              0.9293313110190928
+            ],
+            "lon": -14.000000000000002,
+            "lat": -16.708168819476708
+          },
+          {
+            "name": "望海欄杆",
+            "normal": [
+              -0.14835050368717814,
+              -0.31730465640509214,
+              0.9366482173577266
+            ],
+            "lon": -9,
+            "lat": -18.5
+          },
+          {
+            "name": "步道出口",
+            "normal": [
+              -0.07299972103317034,
+              -0.3665012267242973,
+              0.9275494011311013
+            ],
+            "lon": -4.5,
+            "lat": -21.5
+          }
+        ]
+      },
+      {
+        "id": "tram-market",
+        "activity": "店門、街邊攤位、返回街角",
+        "graphNodes": 71,
+        "graphEdges": 197,
+        "points": [
+          {
+            "name": "電車街店門",
+            "normal": [
+              0.22490017639867005,
+              -0.44335935082103145,
+              0.867670672948787
+            ],
+            "lon": 14.531269734236282,
+            "lat": -26.31841819687419
+          },
+          {
+            "name": "街邊停留處",
+            "normal": [
+              0.2957177578626872,
+              -0.41829135426938446,
+              0.8588267291067212
+            ],
+            "lon": 19.000000000000004,
+            "lat": -24.726760455264838
+          },
+          {
+            "name": "候車亭外側",
+            "normal": [
+              0.3601952723588407,
+              -0.4247148126113751,
+              0.8305881613163203
+            ],
+            "lon": 23.444588559905323,
+            "lat": -25.132613317875396
+          }
+        ]
+      }
+    ],
+    "people": [
+      {
+        "id": 0,
+        "family": "pier-waiting",
+        "state": "walking",
+        "activity": "等船、看船、離開候船處",
+        "normal": [
+          0.0634999772246058,
+          -0.3391777104353227,
+          0.9385767063145809
+        ],
+        "heading": [
+          0.9794991249240236,
+          -0.15898049772098408,
+          -0.12372010999615439
+        ],
+        "destination": "碼頭外側",
+        "speed": 0,
+        "nextCorner": [
+          0.08189960831908934,
+          -0.3420201433256687,
+          0.9361168066628592
+        ],
+        "routeIndex": 3,
+        "recoveryRemaining": 0,
+        "phase": 1.9603263702099312,
+        "motionState": "idle",
+        "waitReason": "personal-space",
+        "waited": 0,
+        "recoveries": 0,
+        "travelled": 2.8263794706485994,
+        "maximumFrameTravel": 0.008051999999972732,
+        "footSupport": {
+          "state": "standing",
+          "pelvisOffset": -0.00500053430385001,
+          "feet": [
+            {
+              "index": 0,
+              "phase": 0.3119956318923034,
+              "stance": true,
+              "mode": "planted",
+              "reason": null,
+              "lockWeight": 1,
+              "contact": true,
+              "stableSupport": true,
+              "anchor": [
+                1.1459885804209622,
+                -6.236376352783748,
+                17.12180072441979
+              ],
+              "normal": [
+                0.0409343172489965,
+                -0.294827541946579,
+                0.9546732960448284
+              ],
+              "target": [
+                1.1459885804209622,
+                -6.236376352783748,
+                17.12180072441979
+              ],
+              "supportId": null,
+              "drift": 0.001167340897025157,
+              "actual": [
+                1.1457373181348018,
+                -6.237460310144045,
+                17.121446580809966
+              ],
+              "maxDrift": 0.002950284302518954,
+              "meanDrift": 0.0009656388528874957,
+              "measuredSamples": 3325
+            },
+            {
+              "index": 1,
+              "phase": 0.8119956318923034,
+              "stance": true,
+              "mode": "planted",
+              "reason": null,
+              "lockWeight": 1,
+              "contact": true,
+              "stableSupport": true,
+              "anchor": [
+                1.1749441136761178,
+                -6.15796496380187,
+                17.144726829590685
+              ],
+              "normal": [
+                0.06157038824992741,
+                -0.294912742025482,
+                0.9535384427917758
+              ],
+              "target": [
+                1.1749441136761178,
+                -6.15796496380187,
+                17.144726829590685
+              ],
+              "supportId": null,
+              "drift": 0.0014759493572875319,
+              "actual": [
+                1.1748479199545916,
+                -6.160118514147706,
+                17.146770017593255
+              ],
+              "maxDrift": 0.0023984859622951786,
+              "meanDrift": 0.0010174468242082869,
+              "measuredSamples": 3428
+            }
+          ]
+        }
+      },
+      {
+        "id": 1,
+        "family": "pier-waiting",
+        "state": "waiting",
+        "activity": "等船、看船、離開候船處",
+        "normal": [
+          0.08095318420983356,
+          -0.34202614648830054,
+          0.9361969328536879
+        ],
+        "heading": [
+          0.9964830390959848,
+          0.007383160607119104,
+          -0.08346880694894071
+        ],
+        "destination": "碼頭外側",
+        "speed": 0,
+        "nextCorner": null,
+        "routeIndex": 0,
+        "recoveryRemaining": 0,
+        "phase": 1.411274424909956,
+        "motionState": "idle",
+        "waitReason": null,
+        "waited": 0,
+        "recoveries": 2,
+        "travelled": 4.192982108126529,
+        "maximumFrameTravel": 0.00939399999591709,
+        "footSupport": {
+          "state": "standing",
+          "pelvisOffset": -0.007053815683598809,
+          "feet": [
+            {
+              "index": 0,
+              "phase": 0.22461130078359126,
+              "stance": true,
+              "mode": "planted",
+              "reason": null,
+              "lockWeight": 1,
+              "contact": true,
+              "stableSupport": true,
+              "anchor": [
+                1.494451648497457,
+                -6.288866094577085,
+                17.083610662938547
+              ],
+              "normal": [
+                0.06157038824992741,
+                -0.294912742025482,
+                0.9535384427917758
+              ],
+              "target": [
+                1.494451648497457,
+                -6.288866094577085,
+                17.083610662938547
+              ],
+              "supportId": null,
+              "drift": 0.0015282717671763456,
+              "actual": [
+                1.4944174865185968,
+                -6.2903131921673925,
+                17.083118362340226
+              ],
+              "maxDrift": 0.00355460508339542,
+              "meanDrift": 0.0014564018929142041,
+              "measuredSamples": 3224
+            },
+            {
+              "index": 1,
+              "phase": 0.7246113007835913,
+              "stance": true,
+              "mode": "planted",
+              "reason": null,
+              "lockWeight": 1,
+              "contact": true,
+              "stableSupport": true,
+              "anchor": [
+                1.4600963541792051,
+                -6.205089094290292,
+                17.111739758189636
+              ],
+              "normal": [
+                0.06157038824992741,
+                -0.294912742025482,
+                0.9535384427917758
+              ],
+              "target": [
+                1.4600963541792051,
+                -6.205089094290292,
+                17.111739758189636
+              ],
+              "supportId": null,
+              "drift": 0.001960281971087438,
+              "actual": [
+                1.4609663171707514,
+                -6.208351579432299,
+                17.11593276195647
+              ],
+              "maxDrift": 0.0029879204861749903,
+              "meanDrift": 0.0015980594015038113,
+              "measuredSamples": 3340
+            }
+          ]
+        }
+      },
+      {
+        "id": 2,
+        "family": "promenade",
+        "state": "walking",
+        "activity": "沿海散步、欄杆旁停留、折返",
+        "normal": [
+          -0.0796534181537843,
+          -0.3555156003786305,
+          0.9312700955489983
+        ],
+        "heading": [
+          0.5236751595700833,
+          -0.8098580805770959,
+          -0.26437514363727577
+        ],
+        "destination": "步道出口",
+        "speed": 0,
+        "nextCorner": [
+          -0.07299972103317034,
+          -0.3665012267242973,
+          0.9275494011311013
+        ],
+        "routeIndex": 3,
+        "recoveryRemaining": 0,
+        "phase": 6.130614553910366,
+        "motionState": "idle",
+        "waitReason": "personal-space",
+        "waited": 0,
+        "recoveries": 0,
+        "travelled": 3.3330116009640003,
+        "maximumFrameTravel": 0.010647999992416472,
+        "footSupport": {
+          "state": "standing",
+          "pelvisOffset": -0.00729037524973941,
+          "feet": [
+            {
+              "index": 0,
+              "phase": 0.9757176104459497,
+              "stance": true,
+              "mode": "planted",
+              "reason": null,
+              "lockWeight": 1,
+              "contact": true,
+              "stableSupport": true,
+              "anchor": [
+                -1.473608310820636,
+                -6.545833365159015,
+                16.999182475868995
+              ],
+              "normal": [
+                -0.0675849336067562,
+                -0.3459139074367629,
+                0.9358289616116832
+              ],
+              "target": [
+                -1.473608310820636,
+                -6.545833365159015,
+                16.999182475868995
+              ],
+              "supportId": null,
+              "drift": 0.0006025144380269288,
+              "actual": [
+                -1.4742274425811985,
+                -6.546351516094812,
+                16.999930024761362
+              ],
+              "maxDrift": 0.0016467834156155832,
+              "meanDrift": 0.00037258467663740124,
+              "measuredSamples": 2772
+            },
+            {
+              "index": 1,
+              "phase": 0.47571761044594973,
+              "stance": true,
+              "mode": "planted",
+              "reason": null,
+              "lockWeight": 1,
+              "contact": true,
+              "stableSupport": true,
+              "anchor": [
+                -1.419258709415734,
+                -6.476466483162636,
+                17.028747903458374
+              ],
+              "normal": [
+                -0.0675849336067562,
+                -0.3459139074367629,
+                0.9358289616116832
+              ],
+              "target": [
+                -1.419258709415734,
+                -6.476466483162636,
+                17.028747903458374
+              ],
+              "supportId": null,
+              "drift": 0.0006498343333052431,
+              "actual": [
+                -1.4198980917605866,
+                -6.477441783102864,
+                17.03025948294481
+              ],
+              "maxDrift": 0.001953636546672134,
+              "meanDrift": 0.00039892075064060055,
+              "measuredSamples": 3541
+            }
+          ]
+        }
+      },
+      {
+        "id": 3,
+        "family": "promenade",
+        "state": "yielding",
+        "activity": "沿海散步、欄杆旁停留、折返",
+        "normal": [
+          -0.07475562424007416,
+          -0.3703909795751134,
+          0.9258629050209675
+        ],
+        "heading": [
+          0.4916162881501598,
+          0.794101618936312,
+          0.3573738155324024
+        ],
+        "destination": "步道出口",
+        "speed": 0,
+        "nextCorner": [
+          -0.07299972103317034,
+          -0.3665012267242973,
+          0.9275494011311013
+        ],
+        "routeIndex": 0,
+        "recoveryRemaining": 2.296999999999855,
+        "phase": 4.9241060979156,
+        "motionState": "idle",
+        "waitReason": "neighbour-priority",
+        "waited": 1.702999999999996,
+        "recoveries": 2,
+        "travelled": 3.5340336187637287,
+        "maximumFrameTravel": 0.007985999993197702,
+        "footSupport": {
+          "state": "standing",
+          "pelvisOffset": -0.007237172083498913,
+          "feet": [
+            {
+              "index": 0,
+              "phase": 0.7836958257922122,
+              "stance": true,
+              "mode": "planted",
+              "reason": null,
+              "lockWeight": 1,
+              "contact": true,
+              "stableSupport": true,
+              "anchor": [
+                -1.3229246606299396,
+                -6.776676076779132,
+                16.92359556929095
+              ],
+              "normal": [
+                -0.07488860303256885,
+                -0.35550197811424217,
+                0.9316705644661589
+              ],
+              "target": [
+                -1.3229246606299396,
+                -6.776676076779132,
+                16.92359556929095
+              ],
+              "supportId": null,
+              "drift": 0.00043260127568731983,
+              "actual": [
+                -1.322549622097744,
+                -6.776884967320104,
+                16.923542010190417
+              ],
+              "maxDrift": 0.0030563850539776878,
+              "meanDrift": 0.0007158323645335492,
+              "measuredSamples": 2815
+            },
+            {
+              "index": 1,
+              "phase": 0.2836958257922122,
+              "stance": true,
+              "mode": "planted",
+              "reason": null,
+              "lockWeight": 1,
+              "contact": true,
+              "stableSupport": true,
+              "anchor": [
+                -1.41094443847683,
+                -6.730891691040516,
+                16.933990618639942
+              ],
+              "normal": [
+                -0.07488860303256885,
+                -0.35550197811424217,
+                0.9316705644661589
+              ],
+              "target": [
+                -1.41094443847683,
+                -6.730891691040516,
+                16.933990618639942
+              ],
+              "supportId": null,
+              "drift": 0.0006306537030516948,
+              "actual": [
+                -1.4106165044857044,
+                -6.732028071304025,
+                16.935845178813803
+              ],
+              "maxDrift": 0.003465754358706248,
+              "meanDrift": 0.001053947139701797,
+              "measuredSamples": 3561
+            }
+          ]
+        }
+      },
+      {
+        "id": 4,
+        "family": "tram-market",
+        "state": "walking",
+        "activity": "店門、街邊攤位、返回街角",
+        "normal": [
+          0.2971358049639067,
+          -0.41672960716800944,
+          0.859096471834245
+        ],
+        "heading": [
+          -0.6664805609015656,
+          -0.734810492908156,
+          -0.1259253804933997
+        ],
+        "destination": "街邊停留處",
+        "speed": 0,
+        "nextCorner": [
+          0.2957177578626872,
+          -0.41829135426938446,
+          0.8588267291067212
+        ],
+        "routeIndex": 2,
+        "recoveryRemaining": 0,
+        "phase": 3.5724264134308497,
+        "motionState": "idle",
+        "waitReason": "personal-space",
+        "waited": 0,
+        "recoveries": 0,
+        "travelled": 1.6001181004414131,
+        "maximumFrameTravel": 0.007006999989658005,
+        "footSupport": {
+          "state": "standing",
+          "pelvisOffset": -0.007342295737713988,
+          "feet": [
+            {
+              "index": 0,
+              "phase": 0.5685693225295707,
+              "stance": true,
+              "mode": "planted",
+              "reason": null,
+              "lockWeight": 1,
+              "contact": true,
+              "stableSupport": true,
+              "anchor": [
+                5.4338449721452795,
+                -7.64708195680689,
+                15.824460679628425
+              ],
+              "normal": [
+                0.355845389872149,
+                -0.31220509732112633,
+                0.8808530159529706
+              ],
+              "target": [
+                5.4338449721452795,
+                -7.64708195680689,
+                15.824460679628425
+              ],
+              "supportId": null,
+              "drift": 0.0005794705241987951,
+              "actual": [
+                5.434716965912418,
+                -7.648179203773877,
+                15.825922253374516
+              ],
+              "maxDrift": 0.004444479835948496,
+              "meanDrift": 0.00238687820380888,
+              "measuredSamples": 3163
+            },
+            {
+              "index": 1,
+              "phase": 0.06856932252957071,
+              "stance": true,
+              "mode": "free",
+              "reason": "swing",
+              "lockWeight": 0,
+              "contact": false,
+              "stableSupport": false,
+              "anchor": null,
+              "normal": [
+                0.2971358049639067,
+                -0.41672960716800944,
+                0.859096471834245
+              ],
+              "target": [
+                5.497781330407656,
+                -7.692024212477945,
+                15.790307312886288
+              ],
+              "supportId": null,
+              "drift": null,
+              "actual": [
+                5.4955996714533475,
+                -7.688964460459456,
+                15.783999572522855
+              ],
+              "maxDrift": 0.0048012640337428145,
+              "meanDrift": 0.0024483895652535935,
+              "measuredSamples": 346
+            }
+          ]
+        }
+      },
+      {
+        "id": 5,
+        "family": "tram-market",
+        "state": "yielding",
+        "activity": "店門、街邊攤位、返回街角",
+        "normal": [
+          0.2855690130379418,
+          -0.4293710232052554,
+          0.8567910265777811
+        ],
+        "heading": [
+          0.671517954669736,
+          0.7274960827454245,
+          0.14075896471002067
+        ],
+        "destination": "街邊停留處",
+        "speed": 0,
+        "nextCorner": [
+          0.2957177578626872,
+          -0.41829135426938446,
+          0.8588267291067212
+        ],
+        "routeIndex": 0,
+        "recoveryRemaining": 3.8241999999999834,
+        "phase": 0.3831519589102755,
+        "motionState": "idle",
+        "waitReason": "neighbour-priority",
+        "waited": 0.17580000000000295,
+        "recoveries": 6,
+        "travelled": 4.6251596388211675,
+        "maximumFrameTravel": 0.00800799999935045,
+        "footSupport": {
+          "state": "standing",
+          "pelvisOffset": -0.004470347686652563,
+          "feet": [
+            {
+              "index": 0,
+              "phase": 0.060980528215913044,
+              "stance": true,
+              "mode": "planted",
+              "reason": null,
+              "lockWeight": 1,
+              "contact": true,
+              "stableSupport": true,
+              "anchor": [
+                5.413439618418338,
+                -7.996526690851391,
+                15.994546924942803
+              ],
+              "normal": [
+                0.3164201357190899,
+                -0.46947155792017387,
+                0.8243025864423318
+              ],
+              "target": [
+                5.413439618418338,
+                -7.996526690851391,
+                15.994546924942803
+              ],
+              "supportId": null,
+              "drift": 0.00238369293850985,
+              "actual": [
+                5.4138060451986805,
+                -8.000586035467318,
+                16.002129791599913
+              ],
+              "maxDrift": 0.0038179679483998186,
+              "meanDrift": 0.0016236193206105446,
+              "measuredSamples": 2859
+            },
+            {
+              "index": 1,
+              "phase": 0.560980528215913,
+              "stance": true,
+              "mode": "planted",
+              "reason": null,
+              "lockWeight": 1,
+              "contact": true,
+              "stableSupport": true,
+              "anchor": [
+                5.303669878666356,
+                -8.000603021234308,
+                16.034361958056248
+              ],
+              "normal": [
+                0.3164201357190899,
+                -0.46947155792017387,
+                0.8243025864423318
+              ],
+              "target": [
+                5.303669878666356,
+                -8.000603021234308,
+                16.034361958056248
+              ],
+              "supportId": null,
+              "drift": 0.0013278777838509586,
+              "actual": [
+                5.302773018614053,
+                -7.999914234911473,
+                16.035058771105973
+              ],
+              "maxDrift": 0.004092811362590523,
+              "meanDrift": 0.0018358911928536687,
+              "measuredSamples": 1172
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "animationState": "interact",
+  "animation": {
+    "state": "interact",
+    "phase": 1.5310306620095773,
+    "strength": 0
+  },
+  "render": {
+    "calls": 1597,
+    "triangles": 836836
+  }
+}

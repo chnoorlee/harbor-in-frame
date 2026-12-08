@@ -1,3 +1,9 @@
+import { createFootSupport } from './foot-support.js';
+import { createFerryFootSurface } from './ferry-foot-surface.js';
+import { createFootSupportDebug } from './foot-support-debug.js';
+import { createStreetLife } from './street-life.js';
+import { createPierPerformance } from './pier-performance.js';
+import { createPierStage } from './pier-stage.js';
 import { makeCast, castColors } from "./planet-characters.js";
 import * as THREE from 'three';
 import { greatCircleLeg, sampleLeg } from './harbour-navigation.js';
@@ -11,6 +17,7 @@ import { FOLLOW_ELEVATION, MIN_ELEVATION, MAX_ELEVATION, visibleAboveGlobe, foll
 import { createFollowSolver } from './follow-camera-solver.js';
 import { createFollowTransport } from './camera-follow-motion.js';
 import { createCameraObstacles } from './camera-obstacles.js';
+import { combineCameraObstacles, createDeviceCameraObstacles } from './device-camera-obstacles.js';
 import { createStreetNavigation } from './street-navigation.js';
 import { createConversationCamera } from './conversation-camera.js';
 import { createInkRenderer } from './ink-renderer.js';
@@ -43,12 +50,13 @@ export function createPlanetRuntime({ canvas, onFrame, onReviewFrame, onInteract
   const noRuntime = {
     setMode: nothing, setPosition: nothing, setJoystick: nothing,
     resetView: nothing, setTarget: nothing, setFlags: nothing, showArrival: nothing, startFerry: () => false, setGuidedWalk: () => false,
-    setConversation: nothing, setOutfit: nothing, emote: nothing, jump: nothing, triggerDevice: nothing,
+    acceptLetter: () => Promise.resolve(false), skipPerformance: nothing, setDialoguePage: nothing, setConversation: nothing, setOutfit: nothing, emote: nothing, jump: nothing, triggerDevice: nothing,
   };
   let renderer, world, inkRenderer;
   const scene = new THREE.Scene();
   try {
     renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
+    renderer.info.autoReset = false;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFShadowMap;
     world = createPlanetWorld(scene);
@@ -66,14 +74,14 @@ export function createPlanetRuntime({ canvas, onFrame, onReviewFrame, onInteract
   const obstacles = createCameraObstacles(scene, { radius: CAMERA_CLEARANCE, minDistance: CAMERA_MIN_DISTANCE });
   const followTransport = createFollowTransport();
   const soloObstacles = createCameraObstacles(scene, { radius: CAMERA_CLEARANCE, minDistance: CAMERA_NEAR, minThickness: .015, minFaceSize: .03, minLength: .25, ignoreInside: false });
-  const followSolver = createFollowSolver(soloObstacles);
-  const conversationCamera = createConversationCamera(obstacles, { soloObstacles });
+  let followSolver = createFollowSolver(soloObstacles);
   const footProbe = new THREE.Vector3();
-  function canWalk(radial, radius = COLLISION_RADIUS) {
+  let collisionRadius=COLLISION_RADIUS, collisionHeight=COLLISION_HEIGHT;
+  function canWalk(radial, radius = collisionRadius) {
     if (!landWalkable(radial)) return false;
     // Step over the existing low pavements; the torso capsule fits the miniature lanes.
     footProbe.copy(radial).multiplyScalar(collisionFloor(radial));
-    return obstacles.canOccupy(footProbe, radial, { radius, height: COLLISION_HEIGHT });
+    return obstacles.canOccupy(footProbe, radial, { radius, height: collisionHeight });
   }
   const streets = createStreetNavigation((radial) => canWalk(radial, NAVIGATION_RADIUS));
   const standingProbe = new THREE.Vector3();
@@ -116,6 +124,18 @@ export function createPlanetRuntime({ canvas, onFrame, onReviewFrame, onInteract
     coat: 0xf0bd58, hat: 0xc94c43, pants: 0x286b66, skin: 0xdda57b, accessory: 'mail', scale: CHARACTER_SCALE,
   });
   scene.add(hero.root);
+  collisionRadius=hero.dimensions.world.halfWidth*.64;
+  collisionHeight=hero.dimensions.world.height*.94;
+  const legReach = (hero.dimensions.authored.thigh + hero.dimensions.authored.shin) * hero.dimensions.scale;
+  const ferryFootSurface = createFerryFootSurface({surfaceRadius:world.surfaceRadius,queryGround:point=>world.sampleGround(point)});
+  const footSupport = createFootSupport({legReach,maxAnchorDistance:legReach*.66,resolveSupport:ferryFootSurface.resolve,
+    maxPelvisDrop:.035*hero.dimensions.scale,maxPelvisRise:.035*hero.dimensions.scale});
+  const footDebug = onReviewFrame ? createFootSupportDebug(scene) : null;
+  const pierPerformance = createPierPerformance();
+  const previousHeading = new THREE.Vector3();
+  let approachBlocked = 0, deviceQuest = null, deviceContactError = null;
+  const deviceContact = new THREE.Vector3(), deviceStand = new THREE.Vector3(), deviceFront = new THREE.Vector3();
+
 
   const stopLocations = [...stops, ...OPTIONAL_DISCOVERIES, ...HARBOUR_SITES].map((stop, index) => {
     const radial = normalAt(stop.lon, stop.lat);
@@ -153,6 +173,18 @@ export function createPlanetRuntime({ canvas, onFrame, onReviewFrame, onInteract
     id: device.id, name: device.label, radial: device.normal,
     walkRadial: device.normal, focus: device.focus, device,
   });
+  const cameraWithDevices=combineCameraObstacles(soloObstacles,createDeviceCameraObstacles(devices.items));
+  followSolver=createFollowSolver(cameraWithDevices);
+  const conversationCamera=createConversationCamera(obstacles,{soloObstacles,dialogueObstacles:cameraWithDevices});
+  const deviceCameras=new Map(devices.items.map(item=>[item.id,createConversationCamera(obstacles,{soloObstacles,
+    dialogueObstacles:combineCameraObstacles(soloObstacles,createDeviceCameraObstacles(devices.items,item.id))})]));
+  const deviceCameraFacing=new THREE.Vector3();
+  const zhou = residents.find(stop => stop.id === 'pier');
+  const pierStage = createPierStage(scene,{hero,zhou:zhou.actor,performance:pierPerformance});
+  const crowd = createStreetLife({scene,makeCharacter,groundRadius,querySurface:point=>world.sampleGround(point),
+    canWalk:radial=>canWalk(radial,.105),radius:RADIUS,
+    protectedZones:[...residents.map(stop=>({normal:stop.residentRadial,radius:.46})),
+      ...devices.items.map(item=>({normal:item.normal,radius:.44}))]});
   const interactiveRoots = [...residents.map(stop => stop.actor.root), ...devices.items.map(device => device.root)];
 
   const guide = new THREE.Group();
@@ -180,7 +212,14 @@ export function createPlanetRuntime({ canvas, onFrame, onReviewFrame, onInteract
   let landed = null;
   let time = 0;
   let lastTime;
-  const walkCycle = createWalkCycle();
+  let reviewOptions = {shot:'game',ink:true,debug:false,rate:1,crowd:6};
+  const setReview = options => {
+    if(!onReviewFrame) return;
+    reviewOptions = {...reviewOptions,...options};
+    inkRenderer.setEnabled(reviewOptions.ink); footDebug?.setVisible(reviewOptions.debug);
+  };
+
+  const walkCycle = createWalkCycle({scale:hero.dimensions.scale,walkSpeed:WALK_SPEED,runSpeed:RUN_SPEED,gait:hero.dimensions.gait});
   let drag = null;
   let target = null;
   let orientOnTarget = false;
@@ -203,7 +242,7 @@ export function createPlanetRuntime({ canvas, onFrame, onReviewFrame, onInteract
 
   function resize() {
     viewport = canvas.getBoundingClientRect();
-    renderer.setPixelRatio(Math.min(devicePixelRatio || 1, viewport.width < 760 ? 1.45 : 1.75));
+    renderer.setPixelRatio(onReviewFrame ? 1 : Math.min(devicePixelRatio || 1, viewport.width < 760 ? 1.45 : 1.75));
     renderer.setSize(Math.max(1, viewport.width), Math.max(1, viewport.height), false);
     inkRenderer.setSize();
   }
@@ -244,6 +283,7 @@ export function createPlanetRuntime({ canvas, onFrame, onReviewFrame, onInteract
     if (!Array.isArray(position) || position.length !== 3 || !position.every(Number.isFinite)) return;
     temp.fromArray(position);
     if (temp.lengthSq() < 0.01) return;
+    footSupport.reset(); pierPerformance.cancel();
     followTransport.reset();
     followYaw = 0;
     ferry = null;
@@ -315,21 +355,27 @@ export function createPlanetRuntime({ canvas, onFrame, onReviewFrame, onInteract
   function setFlags(nextFlags) {
     flags = { ...flags, ...nextFlags };
     devices.setState(flags.deviceProgress);
+    pierPerformance.sync({run:flags.storyRun,completed:flags.completed,accepted:flags.questStep > 0 || ['active','ready','complete'].includes(flags.deviceProgress?.pier?.phase)});
   }
 
   function setConversation(id) {
+    const previous = conversation?.id;
     conversation = id === 'hero' ? { id: 'hero' } : stopLocations.find(stop => stop.id === id && (stop.actor || stop.device)) ?? null;
-    if (conversation?.actor || conversation?.device) {
-      const facing = conversation.residentRadial ?? conversation.radial;
-      tangent.copy(facing).addScaledVector(normal, -facing.dot(normal));
-      if (tangent.lengthSq() > 1e-8) heading.copy(tangent).normalize();
+    if (conversation?.id !== previous) {
+      approachBlocked=0;
+      if(previous==='pier') pierPerformance.cancel();
+      if(conversation?.id==='pier' && flags.questStep===0) pierPerformance.begin();
     }
     if (conversation) clearInput();
   }
-
+  function setDialoguePage(id,page) { if(id==='pier') pierPerformance.setPage(page); }
+  function acceptLetter() { return pierPerformance.accept(); }
+  function skipPerformance() { return pierPerformance.skip(); }
   function triggerDevice(quest, event) {
     devices.trigger(quest, event);
-    if ((quest === 'pier' && ['tune', 'receive'].includes(event)) || (quest === 'tram' && event === 'strike')) deviceGestureStart = time;
+    if ((quest === 'pier' && ['tune', 'receive'].includes(event)) || (quest === 'tram' && event === 'strike')) {
+      deviceGestureStart = time; deviceQuest=quest;
+    }
   }
 
   function setOutfit(parts) { hero.setOutfit?.(parts); }
@@ -493,7 +539,7 @@ export function createPlanetRuntime({ canvas, onFrame, onReviewFrame, onInteract
     if (!canWalk(nextNormal) && !leavingWater) return false;
     if (jumpHeight > .01) {
       footProbe.copy(nextNormal).multiplyScalar(collisionFloor(nextNormal) + jumpHeight);
-      if (!obstacles.canOccupy(footProbe, nextNormal, { radius: COLLISION_RADIUS, height: COLLISION_HEIGHT })) return false;
+      if (!obstacles.canOccupy(footProbe, nextNormal, { radius: collisionRadius, height: collisionHeight })) return false;
     }
     tangent.copy(direction).multiplyScalar(cosine).addScaledVector(normal, -sine);
     moveOnSphere(nextNormal, null, delta);
@@ -570,7 +616,7 @@ export function createPlanetRuntime({ canvas, onFrame, onReviewFrame, onInteract
       if (jumpVelocity !== 0 || jumpHeight > 0) {
         const candidate = Math.max(0, jumpHeight + jumpVelocity * delta - 6 * CHARACTER_UNIT * delta * delta);
         footProbe.copy(normal).multiplyScalar(collisionFloor(normal) + candidate);
-        if (obstacles.canOccupy(footProbe, normal, { radius: COLLISION_RADIUS, height: COLLISION_HEIGHT })) jumpHeight = candidate;
+        if (obstacles.canOccupy(footProbe, normal, { radius: collisionRadius, height: collisionHeight })) jumpHeight = candidate;
         else if (jumpVelocity > 0) jumpVelocity = 0;
         jumpVelocity -= 12 * CHARACTER_UNIT * delta;
         if (jumpHeight <= 0) jumpHeight = jumpVelocity = 0;
@@ -578,28 +624,75 @@ export function createPlanetRuntime({ canvas, onFrame, onReviewFrame, onInteract
       lift += jumpHeight;
     }
 
-    const deviceGesture = !motionOff && time - deviceGestureStart < .55
-      ? Math.sin((time - deviceGestureStart) / .55 * Math.PI) * .09 : 0;
-    hero.pose(walkCycle.advance(speed, delta, {
-      active: mode === 'play', grounded: jumpHeight <= .005, reducedMotion: motionOff,
-    }), 0, deviceGesture, {
-      phase: walkCycle.phase,
-      strength: walkCycle.strength * (motionOff ? .28 / .59 : 1),
-      run: walkCycle.run,
-    });
-    place(hero.root, normal, heading, lift);
-
-    for (const [index, stop] of residents.entries()) {
-      const radial = stop.residentRadial;
-      if (radial.dot(normal) > 0.90) {
-        const toward = tangent.copy(normal).addScaledVector(radial, -normal.dot(radial));
-        if (toward.lengthSq() > 0.001) {
-          stop.actorForward.lerp(toward.normalize(), 1 - Math.exp(-4 * delta)).normalize();
-        }
+    // Conversation approaches use the same spherical displacement/collision path.
+    // No root teleport is used to make hand contact look correct.
+    const transferring = pierPerformance.snapshot.pending;
+    let contactReady = true;
+    if(conversation?.actor || conversation?.device) {
+      let focusNormal=conversation.residentRadial ?? conversation.radial;
+      if(conversation.device?.contact) {
+        conversation.device.root.updateMatrixWorld(true);
+        conversation.device.contact.getWorldPosition(deviceContact);
+        deviceFront.set(0,0,1).applyQuaternion(conversation.device.root.quaternion);
+        deviceStand.copy(deviceContact).addScaledVector(deviceFront,.12).normalize();
+        focusNormal=deviceStand;
       }
-      place(stop.actor.root, radial, stop.actorForward);
-      stop.actor.pose(0, mode === 'paused' || motionOff ? 0 : Math.sin(time * 1.8 + index * 1.7) * 0.045);
+      const distance=Math.acos(clamp(normal.dot(focusNormal),-1,1))*RADIUS;
+      tangent.copy(focusNormal).addScaledVector(normal,-normal.dot(focusNormal)).normalize();
+      const faceDirection=conversation.device ? deviceContact.clone().normalize().addScaledVector(normal,-deviceContact.clone().normalize().dot(normal)).normalize() : tangent;
+      const turn=Math.atan2(temp.crossVectors(heading,faceDirection).dot(normal),heading.dot(faceDirection));
+      heading.applyAxisAngle(normal,clamp(turn,-2.6*delta,2.6*delta)).normalize();
+      const desired=conversation.device?.contact ? .008 : .32;
+      if((transferring || conversation.device) && distance>desired+.015) {
+        contactReady=false;
+        const approachSpeed=Math.min(.55,(distance-desired)/Math.max(delta,.001));
+        speed=walkAlong(tangent,approachSpeed,delta) ? approachSpeed : 0;
+        approachBlocked=speed>0?0:approachBlocked+delta;
+        if(approachBlocked>3 && transferring) pierPerformance.cancel();
+      }
     }
+    pierPerformance.update(delta,contactReady);
+    const angularSpeed=previousHeading.lengthSq() ? previousHeading.angleTo(heading)/Math.max(delta,.001) : 0;
+    previousHeading.copy(heading);
+    place(hero.root,normal,heading,lift);
+    hero.setExpression({time,lookYaw:0,lookPitch:0,read:0,smile:.12});
+    hero.setPerformance({kind:conversation?'listen':'idle',time,weight:1});
+    for(const [index,stop] of residents.entries()) {
+      const radial=stop.residentRadial;
+      const distance=Math.acos(clamp(radial.dot(normal),-1,1))*RADIUS;
+      const attentive=conversation?.id===stop.id || distance<1.7;
+      if(attentive) {
+        const toward=tangent.copy(normal).addScaledVector(radial,-normal.dot(radial));
+        if(toward.lengthSq()>1e-7) stop.actorForward.lerp(toward.normalize(),1-Math.exp(-2.8*delta)).normalize();
+      }
+      place(stop.actor.root,radial,stop.actorForward);
+      stop.actor.setExpression({time:time+index*.73,lookPitch:0,lookYaw:attentive?0:Math.sin(time*.27+index)*.12,read:0,smile:attentive?.2:0});
+      stop.actor.setPerformance({kind:attentive?'listen':'idle',time:time+index,weight:1});
+    }
+    pierStage.prepare(time,contactReady);
+    if(conversation?.device && contactReady) {
+      conversation.device.root.updateMatrixWorld(true);
+      const contact=conversation.device.contact.getWorldPosition(new THREE.Vector3());
+      hero.setPerformance({kind:'operate',time,weight:1,
+        handTargets:{right:contact}});
+    }
+    ferryFootSurface.update(ferry?.voyage);
+    const gaitAngularSpeed=ferryFootSurface.active?0:angularSpeed;
+    const actorActive=mode==='play'||speed>0||Boolean(conversation)&&gaitAngularSpeed>.45;
+    const phase=walkCycle.advance(speed,delta,{active:actorActive,grounded:jumpHeight<=.005,
+      reducedMotion:motionOff,angularSpeed:gaitAngularSpeed,interacting:Boolean(conversation)&&speed<.01});
+    hero.pose(phase,0,0,{phase:walkCycle.phase,strength:walkCycle.strength*(motionOff?.28/.59:1),run:walkCycle.run});
+    hero.root.updateMatrixWorld(true);
+    const supports=footSupport.update({feet:hero.getFootContacts(),normal,heading,phase:walkCycle.phase,
+      strength:walkCycle.strength,run:walkCycle.run,speed,delta,angularSpeed:gaitAngularSpeed,grounded:jumpHeight<=.005,
+      active:actorActive,interacting:Boolean(conversation)&&speed<.01,querySurface:ferryFootSurface.query,canReach:hero.canReachFootTarget});
+    hero.applyFootSupport(conversation ? {...supports,pelvisOffset:0} : supports);footSupport.measure(hero.getFootContacts());
+    deviceContactError=conversation?.device && contactReady ? hero.handAnchors.right.getWorldPosition(new THREE.Vector3()).distanceTo(conversation.device.contact.getWorldPosition(new THREE.Vector3())) : null;
+    if(reviewOptions.debug) footDebug?.update(footSupport.snapshot());
+    for(const [index,stop] of residents.entries()) {
+      stop.actor.pose(0,motionOff?0:Math.sin(time*1.3+index*1.7)*.025);
+    }
+    pierStage.update();
   }
 
   function updateCamera(delta, motionOff) {
@@ -686,7 +779,13 @@ export function createPlanetRuntime({ canvas, onFrame, onReviewFrame, onInteract
     }
 
     conversationBlend = motionOff ? Number(Boolean(conversation)) : damp(conversationBlend, Number(Boolean(conversation)), 7, delta);
-    if (conversation) talkPose = conversationCamera.sample({ hero: hero.root.position, other: conversation.actor?.root.position ?? conversation.device?.root.position, normal, heading, aspect });
+    if (conversation) {
+      const device=conversation.device;
+      if(device) deviceCameraFacing.set(0,0,1).applyQuaternion(device.root.quaternion);
+      talkPose=(device?deviceCameras.get(device.id):conversationCamera).sample({hero:hero.root.position,
+        other:conversation.actor?.root.position??device?.root.position,normal,heading,aspect,
+        preferredFacing:device?deviceCameraFacing:null});
+    }
     if (talkPose && conversationBlend > .001) {
       camera.position.lerp(talkPose.eye, conversationBlend);
       camera.quaternion.slerp(talkPose.rotation, conversationBlend);
@@ -781,7 +880,7 @@ export function createPlanetRuntime({ canvas, onFrame, onReviewFrame, onInteract
 
   resize();
   renderer.setAnimationLoop((timestamp) => {
-    const timing = splitMotionFrame(lastTime === undefined ? 0 : (timestamp - lastTime) / 1000);
+    const timing = splitMotionFrame(lastTime === undefined ? 0 : (timestamp - lastTime) / 1000 * (onReviewFrame ? reviewOptions.rate : 1));
     const delta = timing.elapsed;
     lastTime = timestamp;
     time += delta;
@@ -791,12 +890,23 @@ export function createPlanetRuntime({ canvas, onFrame, onReviewFrame, onInteract
       // movement/collision in short steps even when a rendered frame is slow.
       for (let step = 0; step < Math.max(1, timing.steps); step++) updatePlayer(timing.stepDelta, motionOff);
       devices.update(delta, { motion: !motionOff });
+      crowd.update(delta,{playerNormal:normal,camera,active:mode==='play',motion:!motionOff,count:onReviewFrame?reviewOptions.crowd:6});
       updateCamera(delta, motionOff);
+      if (onReviewFrame && reviewOptions.shot !== 'game') {
+        const front=heading.clone(), right=new THREE.Vector3().crossVectors(normal,front).normalize();
+        const close=reviewOptions.shot==='feet';
+        const focus=hero.root.position.clone().addScaledVector(normal,close?.12:.36);
+        const axis=reviewOptions.shot==='side'||close?right:front.multiplyScalar(reviewOptions.shot==='back'?-1:1);
+        if(reviewOptions.shot==='back') axis.addScaledVector(right,.55).normalize();
+        camera.position.copy(focus).addScaledVector(axis,close?.62:1.34).addScaledVector(normal,.055);
+        camera.up.copy(normal);camera.lookAt(focus);camera.fov=40;camera.clearViewOffset();camera.updateProjectionMatrix();
+      }
       const guidance = updateGuidance();
       world.animate(time, {
         ...flags, motion: !motionOff, ferryArrival, ferryRide: ferry?.voyage.boat ?? null,
         actorPosition: hero.root.position, actorNormal: normal, playing: mode === 'play',
       });
+      renderer.info.reset();
       inkRenderer.render(scene, camera);
       if (emoji && time - emoji.started > 2.8) emoji = null;
       onFrame?.({
@@ -817,7 +927,9 @@ export function createPlanetRuntime({ canvas, onFrame, onReviewFrame, onInteract
           renderDpr: renderer.getPixelRatio(), drawingWidth: canvas.width, drawingHeight: canvas.height },
         camera: { eye: camera.position.toArray(), quaternion: camera.quaternion.toArray(),
           fov: camera.fov, aspect: camera.aspect, near: camera.near, view: camera.view },
-        reducedMotion: motionOff,
+        reducedMotion: motionOff, footSupport:footSupport.snapshot(), performance:{...pierStage.snapshot(),deviceContactError},
+        crowd:crowd.snapshot(), animationState:walkCycle.state, animation:{state:walkCycle.state,phase:walkCycle.phase,strength:walkCycle.strength},
+        render:{calls:renderer.info.render.calls,triangles:renderer.info.render.triangles},
       });
       if (landed) {
         const arrival = landed;
@@ -831,5 +943,5 @@ export function createPlanetRuntime({ canvas, onFrame, onReviewFrame, onInteract
     }
   });
 
-  return { setMode, setPosition, setJoystick, resetView, setTarget, setFlags, showArrival, startFerry, setGuidedWalk, setConversation, setOutfit, emote, jump, triggerDevice };
+  return { setMode, setPosition, setJoystick, resetView, setTarget, setFlags, showArrival, startFerry, setGuidedWalk, setConversation, setOutfit, emote, jump, triggerDevice, setReview, setDialoguePage, acceptLetter, skipPerformance };
 }

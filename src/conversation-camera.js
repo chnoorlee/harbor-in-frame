@@ -25,7 +25,7 @@ export function createConversationCamera(obstacles, { soloObstacles = obstacles,
   const matrix = new Matrix4();
   const previous = {
     valid:false, hero:new Vector3(), other:new Vector3(), normal:new Vector3(), heading:new Vector3(),
-    hasOther:false, aspect:0,
+    hasOther:false, aspect:0, preferredFacing:new Vector3(), hasPreferred:false,
   };
 
   function keep(distance, minDistance, elevation, yaw, clear) {
@@ -41,10 +41,10 @@ export function createConversationCamera(obstacles, { soloObstacles = obstacles,
   }
 
   return {
-    sample({ hero, other = null, normal, heading, aspect = 1.5 }) {
+    sample({ hero, other = null, normal, heading, aspect = 1.5, preferredFacing = null }) {
       // The completed world's obstacles are static. A stationary wardrobe or
       // dialogue should not repeat thousands of small-prop tests every frame.
-      if (previous.valid && previous.aspect === aspect && previous.hasOther === Boolean(other)
+      if (previous.valid && previous.hasPreferred === Boolean(preferredFacing) && (!preferredFacing || previous.preferredFacing.equals(preferredFacing)) && previous.aspect === aspect && previous.hasOther === Boolean(other)
         && previous.hero.equals(hero) && previous.normal.equals(normal) && previous.heading.equals(heading)
         && (!other || previous.other.equals(other))) return result;
       const viewObstacles = other ? dialogueObstacles : soloObstacles;
@@ -84,6 +84,7 @@ export function createConversationCamera(obstacles, { soloObstacles = obstacles,
           const angle = preferredAngle + offset;
           back.copy(across).applyAxisAngle(up, angle).multiplyScalar(Math.cos(elevation))
             .addScaledVector(up, Math.sin(elevation)).normalize();
+          if(preferredFacing && back.dot(preferredFacing)<.20) continue;
           right.crossVectors(up, back).normalize();
           vertical.crossVectors(back, right).normalize();
 
@@ -151,6 +152,8 @@ export function createConversationCamera(obstacles, { soloObstacles = obstacles,
         if (found) break;
       }
       previous.valid = true;
+      previous.hasPreferred=Boolean(preferredFacing);
+      if(preferredFacing) previous.preferredFacing.copy(preferredFacing);
       previous.hero.copy(hero);
       if (other) previous.other.copy(other);
       previous.hasOther = Boolean(other);

@@ -55,6 +55,21 @@ test('radio tuning moves a physical dial and needle, and completion remains visi
   assert.equal(needle.rotation.z, 0);
 });
 
+test('hand contact anchors stay on the actual dial and animated bell handle', () => {
+  const {devices,scene,radio,bell}=fixture();
+  const [radioItem,bellItem]=devices.items;
+  assert.equal(radioItem.contact.parent,radio.getObjectByName('radio-dial'));
+  assert.equal(bellItem.contact.parent,bell.getObjectByName('bell-pull-handle'));
+  scene.updateMatrixWorld(true);
+  const original=bellItem.contact.getWorldPosition(new Vector3());
+  devices.trigger('tram','strike'); devices.update(.06);
+  scene.updateMatrixWorld(true);
+  const moved=bellItem.contact.getWorldPosition(new Vector3());
+  assert.ok(original.distanceTo(moved)>.001,'the target follows the moving striker hierarchy');
+  assert.ok(original.distanceTo(moved)<.08,'the short handle remains a local hand interaction');
+  assert.ok(radioItem.contact.getWorldPosition(new Vector3()).distanceTo(radioItem.focus)<.12);
+});
+
 test('bell strikes animate and decay; reduced motion is stable and gives visible feedback', () => {
   const { devices, bell } = fixture();
   const pivot = bell.getObjectByName('bell-pivot');

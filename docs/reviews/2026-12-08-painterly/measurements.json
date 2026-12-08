@@ -1,0 +1,2043 @@
+{
+  "schemaVersion": 1,
+  "measurementDate": "2026-12-08",
+  "units": {
+    "footAndHandDistances": "world units; no calibrated relationship to metres or millimetres",
+    "frameIntervals": "milliseconds between recorded animation-loop callbacks; not GPU render duration",
+    "durations": "wall-clock seconds unless simulationSeconds is explicitly named"
+  },
+  "method": {
+    "stableSupport": "foot.stableSupport === true and finite foot.drift. Residual is the rendered sole-centre displacement from its recorded anchor projected onto the anchor tangent plane.",
+    "quantiles": "Sorted observed values at floor(sampleCount * quantile), capped to final sample.",
+    "missingMeasurements": "Missing and non-stable measurements are excluded, never replaced by zero.",
+    "rawPreservation": "Each WebM is copied byte-for-byte. Each gzip contains the complete original JSON bytes including all samples; decompression and SHA-256 verification performed.",
+    "comparability": "Capture settings, motion, counts and instrumentation vary. These clips are evidence for the listed actions, not interchangeable controlled before/after performance benchmarks."
+  },
+  "clips": [
+    {
+      "id": "baseline",
+      "sources": {
+        "video": ".local-review-recordings/before-harbor-review-1796707641580.webm",
+        "rawJson": ".local-review-recordings/before-harbor-review-1796707641580.json"
+      },
+      "artifacts": {
+        "video": "records/baseline.webm",
+        "samplesGzip": "records/baseline.json.gz"
+      },
+      "preservation": {
+        "videoBytes": 9720776,
+        "videoSha256": "19562093b614a77801dc23a59d7c5123dd8857635e777bb0b893858dc09219f6",
+        "rawJsonBytes": 1422284,
+        "rawJsonSha256": "9794b4ffbc34b28172d0574cd5dcaf58c910ae530af74d022a33c7143f73c562",
+        "gzipBytes": 43381,
+        "gzipSha256": "1487197a3c7b3918a4734f105a761d43a81ae608400a7ca1ef64fc154f5bb6fb",
+        "verifiedVideoIdentical": true,
+        "verifiedGzipRestoresCompleteRawJson": true
+      },
+      "capturedAt": "2026-12-08T05:27:21.570Z",
+      "durationSeconds": 60.03179999999702,
+      "frameCount": 6656,
+      "sampleCount": 6656,
+      "reportedFrameIntervalMilliseconds": {
+        "p50": 8.799999997019768,
+        "p95": 12.199999988079071,
+        "p99": 14.5,
+        "over50": 1
+      },
+      "observedSampleIntervalMilliseconds": {
+        "samples": 6656,
+        "min": 5.200000002980232,
+        "max": 79.90000000596046,
+        "mean": 9.016781850959747,
+        "p50": 8.799999997019768,
+        "p95": 12.199999988079071,
+        "p99": 14.5
+      },
+      "initialOptions": {
+        "shot": "game",
+        "ink": true,
+        "debug": false,
+        "rate": 1,
+        "crowd": 6
+      },
+      "actualCrowdCount": 0,
+      "observedCrowdCounts": [
+        0
+      ],
+      "initialViewport": {
+        "width": 1280,
+        "height": 720,
+        "deviceDpr": 1.0000000298023224,
+        "renderDpr": 1,
+        "drawingWidth": 1280,
+        "drawingHeight": 720
+      },
+      "finalViewport": {
+        "width": 1280,
+        "height": 720,
+        "deviceDpr": 1.0000000298023224,
+        "renderDpr": 1,
+        "drawingWidth": 1280,
+        "drawingHeight": 720
+      },
+      "simulationSeconds": 60.028999999997225,
+      "animationStateFrameCounts": {
+        "not-recorded": 6656
+      },
+      "footSupport": [
+        {
+          "index": 0,
+          "observedSamples": 0,
+          "stableSupportResidualWorldUnits": {
+            "samples": 0,
+            "min": null,
+            "max": null,
+            "mean": null,
+            "p50": null,
+            "p95": null,
+            "p99": null
+          },
+          "stableSamplesAbovePoint01": 0,
+          "stableSamplesAbovePoint03": 0,
+          "nonStableOrUnmeasuredSamples": 0,
+          "modes": {}
+        },
+        {
+          "index": 1,
+          "observedSamples": 0,
+          "stableSupportResidualWorldUnits": {
+            "samples": 0,
+            "min": null,
+            "max": null,
+            "mean": null,
+            "p50": null,
+            "p95": null,
+            "p99": null
+          },
+          "stableSamplesAbovePoint01": 0,
+          "stableSamplesAbovePoint03": 0,
+          "nonStableOrUnmeasuredSamples": 0,
+          "modes": {}
+        }
+      ],
+      "performance": {
+        "phaseFrameCounts": {},
+        "receiveHandSeparationWorldUnits": {
+          "samples": 0,
+          "min": null,
+          "max": null,
+          "mean": null,
+          "p50": null,
+          "p95": null,
+          "p99": null
+        },
+        "deviceContactErrorWorldUnits": {
+          "samples": 0,
+          "min": null,
+          "max": null,
+          "mean": null,
+          "p50": null,
+          "p95": null,
+          "p99": null
+        }
+      },
+      "initialStoryState": {
+        "step": 0,
+        "deviceProgress": {
+          "pier": {
+            "phase": "sealed",
+            "channel": 0
+          },
+          "tram": {
+            "phase": "sealed"
+          }
+        },
+        "outfit": {
+          "hair": 0,
+          "top": 0,
+          "bottom": 0,
+          "shoes": 0
+        },
+        "atmosphere": {
+          "time": "day",
+          "weather": "clear"
+        },
+        "sound": false,
+        "panel": null
+      },
+      "finalStoryState": {
+        "step": 0,
+        "deviceProgress": {
+          "pier": {
+            "phase": "sealed",
+            "channel": 0
+          },
+          "tram": {
+            "phase": "sealed"
+          }
+        },
+        "outfit": {
+          "hair": 0,
+          "top": 0,
+          "bottom": 0,
+          "shoes": 0
+        },
+        "atmosphere": {
+          "time": "day",
+          "weather": "clear"
+        },
+        "sound": false,
+        "panel": null
+      },
+      "notes": [
+        "Before-change baseline. The options requested six pedestrians but actualCrowdCount is zero; this is not a six-person baseline.",
+        "Animation state and foot-support instrumentation are absent in this older capture."
+      ]
+    },
+    {
+      "id": "foot-normal-quarter",
+      "sources": {
+        "video": ".local-review-recordings/after-harbor-review-1796709644091.webm",
+        "rawJson": ".local-review-recordings/after-harbor-review-1796709644091.json"
+      },
+      "artifacts": {
+        "video": "records/foot-normal-quarter.webm",
+        "samplesGzip": "records/foot-normal-quarter.json.gz"
+      },
+      "preservation": {
+        "videoBytes": 14704749,
+        "videoSha256": "8b50ac0bfb1fab649104a7c7c2aca97c4faf290ffd5880c6549314a8aba61b13",
+        "rawJsonBytes": 26031621,
+        "rawJsonSha256": "ea90504e60cb5ca4eae6fa6d6bd8095e08e9ebf7b6938743ae5eff2c44873ff6",
+        "gzipBytes": 1356757,
+        "gzipSha256": "16dddf92c34456575a7a86043313b634162d0a4f20c57c8d956480270829d703",
+        "verifiedVideoIdentical": true,
+        "verifiedGzipRestoresCompleteRawJson": true
+      },
+      "capturedAt": "2026-12-08T06:00:44.087Z",
+      "durationSeconds": 50.257,
+      "frameCount": 8188,
+      "sampleCount": 8188,
+      "reportedFrameIntervalMilliseconds": {
+        "p50": 6,
+        "p95": 7.200000002980232,
+        "p99": 9.200000002980232,
+        "over50": 2
+      },
+      "observedSampleIntervalMilliseconds": {
+        "samples": 8188,
+        "min": 3.2999999970197678,
+        "max": 93.1000000089407,
+        "mean": 6.136761113824746,
+        "p50": 6,
+        "p95": 7.200000002980232,
+        "p99": 9.200000002980232
+      },
+      "initialOptions": {
+        "shot": "feet",
+        "ink": true,
+        "debug": true,
+        "rate": 0.25,
+        "crowd": 0
+      },
+      "actualCrowdCount": 0,
+      "observedCrowdCounts": [
+        0
+      ],
+      "initialViewport": {
+        "width": 1280,
+        "height": 720,
+        "deviceDpr": 1.5,
+        "renderDpr": 1,
+        "drawingWidth": 1280,
+        "drawingHeight": 720
+      },
+      "finalViewport": {
+        "width": 1280,
+        "height": 720,
+        "deviceDpr": 1.5,
+        "renderDpr": 1,
+        "drawingWidth": 1280,
+        "drawingHeight": 720
+      },
+      "simulationSeconds": 30.681200000065047,
+      "animationStateFrameCounts": {
+        "idle": 4606,
+        "start": 155,
+        "walk": 2968,
+        "stop": 294,
+        "turn": 165
+      },
+      "footSupport": [
+        {
+          "index": 0,
+          "observedSamples": 8188,
+          "stableSupportResidualWorldUnits": {
+            "samples": 3420,
+            "min": 0.000025451446373894896,
+            "max": 0.007609861496754165,
+            "mean": 0.000814458116521515,
+            "p50": 0.0011283512493086023,
+            "p95": 0.0013420985446125566,
+            "p99": 0.0031581892888790835
+          },
+          "stableSamplesAbovePoint01": 0,
+          "stableSamplesAbovePoint03": 0,
+          "nonStableOrUnmeasuredSamples": 4768,
+          "modes": {
+            "planted": 4292,
+            "releasing": 1737,
+            "free": 2159
+          }
+        },
+        {
+          "index": 1,
+          "observedSamples": 8188,
+          "stableSupportResidualWorldUnits": {
+            "samples": 3631,
+            "min": 0.00002042311463589068,
+            "max": 0.005817323552664601,
+            "mean": 0.0008790510755935118,
+            "p50": 0.0010145192274874809,
+            "p95": 0.0012509575845229414,
+            "p99": 0.005544224044100853
+          },
+          "stableSamplesAbovePoint01": 0,
+          "stableSamplesAbovePoint03": 0,
+          "nonStableOrUnmeasuredSamples": 4557,
+          "modes": {
+            "planted": 4511,
+            "releasing": 1645,
+            "free": 2032
+          }
+        }
+      ],
+      "performance": {
+        "phaseFrameCounts": {
+          "idle": 8188
+        },
+        "receiveHandSeparationWorldUnits": {
+          "samples": 0,
+          "min": null,
+          "max": null,
+          "mean": null,
+          "p50": null,
+          "p95": null,
+          "p99": null
+        },
+        "deviceContactErrorWorldUnits": {
+          "samples": 0,
+          "min": null,
+          "max": null,
+          "mean": null,
+          "p50": null,
+          "p95": null,
+          "p99": null
+        }
+      },
+      "initialStoryState": {
+        "step": 0,
+        "deviceProgress": {
+          "pier": {
+            "phase": "sealed",
+            "channel": 0
+          },
+          "tram": {
+            "phase": "sealed"
+          }
+        },
+        "outfit": {
+          "hair": 0,
+          "top": 0,
+          "bottom": 0,
+          "shoes": 0
+        },
+        "atmosphere": {
+          "time": "day",
+          "weather": "clear"
+        },
+        "sound": false,
+        "panel": null
+      },
+      "finalStoryState": {
+        "step": 0,
+        "deviceProgress": {
+          "pier": {
+            "phase": "sealed",
+            "channel": 0
+          },
+          "tram": {
+            "phase": "sealed"
+          }
+        },
+        "outfit": {
+          "hair": 0,
+          "top": 0,
+          "bottom": 0,
+          "shoes": 0
+        },
+        "atmosphere": {
+          "time": "day",
+          "weather": "clear"
+        },
+        "sound": false,
+        "panel": null
+      },
+      "notes": [
+        "Mixed normal-speed and quarter-speed foot inspection. options.rate records the initial setting only; it is not a complete per-frame speed log.",
+        "Zero pedestrians, side foot camera, contact debug visible. This is not a crowd performance run.",
+        "The old problem location is revisited, but most nearby frames release or recover support; absent stable samples are not zero residual."
+      ],
+      "priorOutlierRevisit": {
+        "oldPeakResidualWorldUnits": 0.06253244133389915,
+        "oldPositionNormal": [
+          -0.11827219573831345,
+          -0.413321133766321,
+          0.9028717118712719
+        ],
+        "nearestDistanceWorldUnits": 0.0016420840663892945,
+        "neighbourhoodRadiusWorldUnits": 0.2,
+        "neighbourhoodFrames": 93,
+        "stableSupportResidualWorldUnits": [
+          {
+            "samples": 1,
+            "min": 0.0072429720026663015,
+            "max": 0.0072429720026663015,
+            "mean": 0.0072429720026663015,
+            "p50": 0.0072429720026663015,
+            "p95": 0.0072429720026663015,
+            "p99": 0.0072429720026663015
+          },
+          {
+            "samples": 0,
+            "min": null,
+            "max": null,
+            "mean": null,
+            "p50": null,
+            "p95": null,
+            "p99": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "walk-run-jump",
+      "sources": {
+        "video": ".local-review-recordings/after-harbor-review-1796709884737.webm",
+        "rawJson": ".local-review-recordings/after-harbor-review-1796709884737.json"
+      },
+      "artifacts": {
+        "video": "records/walk-run-jump.webm",
+        "samplesGzip": "records/walk-run-jump.json.gz"
+      },
+      "preservation": {
+        "videoBytes": 15590960,
+        "videoSha256": "eb35cd54b319738d16d19c29fb4e413490cc786cc9dd18f711c528de0e1ce6a6",
+        "rawJsonBytes": 17981991,
+        "rawJsonSha256": "f2e45348908a8876e34602d72c704c424bbe2953eaa152d484c7026d7a8c61f0",
+        "gzipBytes": 1791145,
+        "gzipSha256": "7f175a3d58e468243081eb4cd966eb5b89c9d1eb0ace8f78268893cd67ce6d84",
+        "verifiedVideoIdentical": true,
+        "verifiedGzipRestoresCompleteRawJson": true
+      },
+      "capturedAt": "2026-12-08T06:04:44.733Z",
+      "durationSeconds": 43.068299999997016,
+      "frameCount": 5551,
+      "sampleCount": 5551,
+      "reportedFrameIntervalMilliseconds": {
+        "p50": 7.5,
+        "p95": 9.600000008940697,
+        "p99": 11.200000002980232,
+        "over50": 1
+      },
+      "observedSampleIntervalMilliseconds": {
+        "samples": 5551,
+        "min": 5.4000000059604645,
+        "max": 108.59999999403954,
+        "mean": 7.7566744730673785,
+        "p50": 7.5,
+        "p95": 9.600000008940697,
+        "p99": 11.200000002980232
+      },
+      "initialOptions": {
+        "shot": "game",
+        "ink": true,
+        "debug": false,
+        "rate": 1,
+        "crowd": 6
+      },
+      "actualCrowdCount": 6,
+      "observedCrowdCounts": [
+        6
+      ],
+      "initialViewport": {
+        "width": 1280,
+        "height": 720,
+        "deviceDpr": 1.5,
+        "renderDpr": 1,
+        "drawingWidth": 1280,
+        "drawingHeight": 720
+      },
+      "finalViewport": {
+        "width": 1280,
+        "height": 720,
+        "deviceDpr": 1.5,
+        "renderDpr": 1,
+        "drawingWidth": 1280,
+        "drawingHeight": 720
+      },
+      "simulationSeconds": 43.06580000000332,
+      "animationStateFrameCounts": {
+        "idle": 4036,
+        "start": 87,
+        "walk": 744,
+        "run": 497,
+        "stop": 93,
+        "turn": 17,
+        "airborne": 77
+      },
+      "footSupport": [
+        {
+          "index": 0,
+          "observedSamples": 5551,
+          "stableSupportResidualWorldUnits": {
+            "samples": 4295,
+            "min": 0.0000380224253759036,
+            "max": 0.004417174578858395,
+            "mean": 0.0017115199939403843,
+            "p50": 0.0020117965266062163,
+            "p95": 0.002011796530424338,
+            "p99": 0.002121239452651868
+          },
+          "stableSamplesAbovePoint01": 0,
+          "stableSamplesAbovePoint03": 0,
+          "nonStableOrUnmeasuredSamples": 1256,
+          "modes": {
+            "planted": 4659,
+            "releasing": 726,
+            "free": 166
+          }
+        },
+        {
+          "index": 1,
+          "observedSamples": 5551,
+          "stableSupportResidualWorldUnits": {
+            "samples": 4187,
+            "min": 0.000015382751171109668,
+            "max": 0.009314737209054048,
+            "mean": 0.0015158591336144477,
+            "p50": 0.0016927187844210225,
+            "p95": 0.0016927189343683203,
+            "p99": 0.0025629341558301567
+          },
+          "stableSamplesAbovePoint01": 0,
+          "stableSamplesAbovePoint03": 0,
+          "nonStableOrUnmeasuredSamples": 1364,
+          "modes": {
+            "planted": 4565,
+            "releasing": 761,
+            "free": 225
+          }
+        }
+      ],
+      "performance": {
+        "phaseFrameCounts": {
+          "idle": 5551
+        },
+        "receiveHandSeparationWorldUnits": {
+          "samples": 0,
+          "min": null,
+          "max": null,
+          "mean": null,
+          "p50": null,
+          "p95": null,
+          "p99": null
+        },
+        "deviceContactErrorWorldUnits": {
+          "samples": 0,
+          "min": null,
+          "max": null,
+          "mean": null,
+          "p50": null,
+          "p95": null,
+          "p99": null
+        }
+      },
+      "initialStoryState": {
+        "step": 0,
+        "deviceProgress": {
+          "pier": {
+            "phase": "sealed",
+            "channel": 0
+          },
+          "tram": {
+            "phase": "sealed"
+          }
+        },
+        "outfit": {
+          "hair": 0,
+          "top": 0,
+          "bottom": 0,
+          "shoes": 0
+        },
+        "atmosphere": {
+          "time": "day",
+          "weather": "clear"
+        },
+        "sound": false,
+        "panel": null
+      },
+      "finalStoryState": {
+        "step": 0,
+        "deviceProgress": {
+          "pier": {
+            "phase": "sealed",
+            "channel": 0
+          },
+          "tram": {
+            "phase": "sealed"
+          }
+        },
+        "outfit": {
+          "hair": 0,
+          "top": 0,
+          "bottom": 0,
+          "shoes": 0
+        },
+        "atmosphere": {
+          "time": "day",
+          "weather": "clear"
+        },
+        "sound": false,
+        "panel": null
+      },
+      "notes": [
+        "Normal gameplay camera with six pedestrians. Runtime animation states include running and airborne motion.",
+        "Operator reported holding Shift_L for the run. Raw keyboard events are not recorded in this JSON; the run state itself is recorded."
+      ]
+    },
+    {
+      "id": "pier-handoff-radio",
+      "sources": {
+        "video": ".local-review-recordings/after-harbor-review-1796709390800.webm",
+        "rawJson": ".local-review-recordings/after-harbor-review-1796709390800.json"
+      },
+      "artifacts": {
+        "video": "records/pier-handoff-radio.webm",
+        "samplesGzip": "records/pier-handoff-radio.json.gz"
+      },
+      "preservation": {
+        "videoBytes": 11473756,
+        "videoSha256": "c2a9d0547924fdf2b05bb2166ac988a357d83b53808f6c291dc917887473ba40",
+        "rawJsonBytes": 15658373,
+        "rawJsonSha256": "dba6fe67ebdb5634ebf6a74bbe35fbd3fe0d0950adaa0bb5ddb2cb554308bd9a",
+        "gzipBytes": 1053027,
+        "gzipSha256": "2c610b6120c995ace00d0c9eefb4128c91a0d5275e05e12690d910f392cfa2fc",
+        "verifiedVideoIdentical": true,
+        "verifiedGzipRestoresCompleteRawJson": true
+      },
+      "capturedAt": "2026-12-08T05:56:30.800Z",
+      "durationSeconds": 40.99180000001192,
+      "frameCount": 5045,
+      "sampleCount": 5045,
+      "reportedFrameIntervalMilliseconds": {
+        "p50": 7.5999999940395355,
+        "p95": 10,
+        "p99": 26,
+        "over50": 9
+      },
+      "observedSampleIntervalMilliseconds": {
+        "samples": 5045,
+        "min": 5.299999997019768,
+        "max": 60.70000000298023,
+        "mean": 8.122596630327056,
+        "p50": 7.5999999940395355,
+        "p95": 10,
+        "p99": 26
+      },
+      "initialOptions": {
+        "shot": "game",
+        "ink": true,
+        "debug": false,
+        "rate": 1,
+        "crowd": 6
+      },
+      "actualCrowdCount": 6,
+      "observedCrowdCounts": [
+        6
+      ],
+      "initialViewport": {
+        "width": 1280,
+        "height": 720,
+        "deviceDpr": 1.5,
+        "renderDpr": 1,
+        "drawingWidth": 1280,
+        "drawingHeight": 720
+      },
+      "finalViewport": {
+        "width": 1280,
+        "height": 720,
+        "deviceDpr": 1.5,
+        "renderDpr": 1,
+        "drawingWidth": 1280,
+        "drawingHeight": 720
+      },
+      "simulationSeconds": 40.987000000000336,
+      "animationStateFrameCounts": {
+        "idle": 3428,
+        "interact": 1469,
+        "start": 6,
+        "walk": 47,
+        "airborne": 88,
+        "stop": 7
+      },
+      "footSupport": [
+        {
+          "index": 0,
+          "observedSamples": 5045,
+          "stableSupportResidualWorldUnits": {
+            "samples": 4850,
+            "min": 0.00029159785756247984,
+            "max": 0.0033537096077496087,
+            "mean": 0.0004682215725561773,
+            "p50": 0.00030574637546526226,
+            "p95": 0.0025458981628636115,
+            "p99": 0.0025459956715976244
+          },
+          "stableSamplesAbovePoint01": 0,
+          "stableSamplesAbovePoint03": 0,
+          "nonStableOrUnmeasuredSamples": 195,
+          "modes": {
+            "planted": 4886,
+            "releasing": 77,
+            "free": 82
+          }
+        },
+        {
+          "index": 1,
+          "observedSamples": 5045,
+          "stableSupportResidualWorldUnits": {
+            "samples": 4885,
+            "min": 0.0003133655851387184,
+            "max": 0.004456853492317542,
+            "mean": 0.0006315891028629277,
+            "p50": 0.00033034577059418553,
+            "p95": 0.002454489976768269,
+            "p99": 0.002454489976768269
+          },
+          "stableSamplesAbovePoint01": 0,
+          "stableSamplesAbovePoint03": 0,
+          "nonStableOrUnmeasuredSamples": 160,
+          "modes": {
+            "planted": 4918,
+            "releasing": 43,
+            "free": 84
+          }
+        }
+      ],
+      "performance": {
+        "phaseFrameCounts": {
+          "idle": 3876,
+          "notice": 84,
+          "retrieve": 122,
+          "unfold": 111,
+          "read": 246,
+          "respond": 100,
+          "putaway": 80,
+          "collect": 95,
+          "offer": 177,
+          "receive": 74,
+          "stow": 80
+        },
+        "receiveHandSeparationWorldUnits": {
+          "samples": 74,
+          "min": 0.00548648091406855,
+          "max": 0.005490270455276615,
+          "mean": 0.0054884226130643785,
+          "p50": 0.005488439510364297,
+          "p95": 0.005490110850595603,
+          "p99": 0.005490270455276615
+        },
+        "deviceContactErrorWorldUnits": {
+          "samples": 305,
+          "min": 0,
+          "max": 7.66938336801217e-15,
+          "mean": 1.2514156657600678e-15,
+          "p50": 9.930136612989092e-16,
+          "p95": 3.66205343881779e-15,
+          "p99": 7.17448075233818e-15
+        }
+      },
+      "initialStoryState": {
+        "step": 0,
+        "deviceProgress": {
+          "pier": {
+            "phase": "sealed",
+            "channel": 0
+          },
+          "tram": {
+            "phase": "sealed"
+          }
+        },
+        "outfit": {
+          "hair": 0,
+          "top": 0,
+          "bottom": 0,
+          "shoes": 0
+        },
+        "atmosphere": {
+          "time": "day",
+          "weather": "clear"
+        },
+        "sound": false,
+        "panel": null
+      },
+      "finalStoryState": {
+        "step": 1,
+        "deviceProgress": {
+          "pier": {
+            "phase": "complete",
+            "channel": 2
+          },
+          "tram": {
+            "phase": "sealed"
+          }
+        },
+        "outfit": {
+          "hair": 0,
+          "top": 0,
+          "bottom": 0,
+          "shoes": 0
+        },
+        "atmosphere": {
+          "time": "day",
+          "weather": "clear"
+        },
+        "sound": false,
+        "panel": null
+      },
+      "notes": [
+        "Pier interaction sequence advances story step 0 to 1 and completes the pier radio.",
+        "This recording includes the final foot-reach correction, device-camera avoidance/facing fixes, .12 device approach distance and .32 letter handoff stand-off. It predates the subsequent long-duration pedestrian congestion fix.",
+        "Hand and device contact measurements remain valid for this recorded interaction sequence."
+      ]
+    },
+    {
+      "id": "final-zero",
+      "sources": {
+        "video": ".local-review-recordings/after-harbor-review-1796710942832.webm",
+        "rawJson": ".local-review-recordings/after-harbor-review-1796710942832.json"
+      },
+      "artifacts": {
+        "video": "records/final-zero.webm",
+        "samplesGzip": "records/final-zero.json.gz"
+      },
+      "preservation": {
+        "videoBytes": 9697760,
+        "videoSha256": "35d5f60ed11158d5ee48ecec512f84023afe88b6401c1f1f3c1b0f824b0cb367",
+        "rawJsonBytes": 20161339,
+        "rawJsonSha256": "518a2dd530ea2506ae55941a2bc3471af9d509b6e4e161849e081a1150d3aaa4",
+        "gzipBytes": 365121,
+        "gzipSha256": "d9a6b86fcf02115f78d8a6c0629591b259632227ddc6f8becf194e5cae02611b",
+        "verifiedVideoIdentical": true,
+        "verifiedGzipRestoresCompleteRawJson": true
+      },
+      "capturedAt": "2026-12-08T06:22:22.831Z",
+      "durationSeconds": 60.01769999998808,
+      "frameCount": 6940,
+      "sampleCount": 6940,
+      "reportedFrameIntervalMilliseconds": {
+        "p50": 8.400000005960464,
+        "p95": 10.700000002980232,
+        "p99": 13,
+        "over50": 1
+      },
+      "observedSampleIntervalMilliseconds": {
+        "samples": 6940,
+        "min": 6.299999997019768,
+        "max": 100.29999999701977,
+        "mean": 8.646585014408792,
+        "p50": 8.400000005960464,
+        "p95": 10.700000002980232,
+        "p99": 13
+      },
+      "initialOptions": {
+        "shot": "game",
+        "ink": true,
+        "debug": false,
+        "rate": 1,
+        "crowd": 0
+      },
+      "actualCrowdCount": 0,
+      "observedCrowdCounts": [
+        0
+      ],
+      "initialViewport": {
+        "width": 1280,
+        "height": 720,
+        "deviceDpr": 1.5,
+        "renderDpr": 1,
+        "drawingWidth": 1280,
+        "drawingHeight": 720
+      },
+      "finalViewport": {
+        "width": 1280,
+        "height": 720,
+        "deviceDpr": 1.5,
+        "renderDpr": 1,
+        "drawingWidth": 1280,
+        "drawingHeight": 720
+      },
+      "simulationSeconds": 60.01699999999397,
+      "animationStateFrameCounts": {
+        "idle": 6940
+      },
+      "footSupport": [
+        {
+          "index": 0,
+          "observedSamples": 6940,
+          "stableSupportResidualWorldUnits": {
+            "samples": 6940,
+            "min": 0.0002942398909559399,
+            "max": 0.0002942398909559399,
+            "mean": 0.0002942398909559591,
+            "p50": 0.0002942398909559399,
+            "p95": 0.0002942398909559399,
+            "p99": 0.0002942398909559399
+          },
+          "stableSamplesAbovePoint01": 0,
+          "stableSamplesAbovePoint03": 0,
+          "nonStableOrUnmeasuredSamples": 0,
+          "modes": {
+            "planted": 6940
+          }
+        },
+        {
+          "index": 1,
+          "observedSamples": 6940,
+          "stableSupportResidualWorldUnits": {
+            "samples": 6940,
+            "min": 0.0003105805458131306,
+            "max": 0.0003105805458131306,
+            "mean": 0.0003105805458131658,
+            "p50": 0.0003105805458131306,
+            "p95": 0.0003105805458131306,
+            "p99": 0.0003105805458131306
+          },
+          "stableSamplesAbovePoint01": 0,
+          "stableSamplesAbovePoint03": 0,
+          "nonStableOrUnmeasuredSamples": 0,
+          "modes": {
+            "planted": 6940
+          }
+        }
+      ],
+      "performance": {
+        "phaseFrameCounts": {
+          "idle": 6940
+        },
+        "receiveHandSeparationWorldUnits": {
+          "samples": 0,
+          "min": null,
+          "max": null,
+          "mean": null,
+          "p50": null,
+          "p95": null,
+          "p99": null
+        },
+        "deviceContactErrorWorldUnits": {
+          "samples": 0,
+          "min": null,
+          "max": null,
+          "mean": null,
+          "p50": null,
+          "p95": null,
+          "p99": null
+        }
+      },
+      "initialStoryState": {
+        "step": 0,
+        "deviceProgress": {
+          "pier": {
+            "phase": "sealed",
+            "channel": 0
+          },
+          "tram": {
+            "phase": "sealed"
+          }
+        },
+        "outfit": {
+          "hair": 0,
+          "top": 0,
+          "bottom": 0,
+          "shoes": 0
+        },
+        "atmosphere": {
+          "time": "day",
+          "weather": "clear"
+        },
+        "sound": false,
+        "panel": null
+      },
+      "finalStoryState": {
+        "step": 0,
+        "deviceProgress": {
+          "pier": {
+            "phase": "sealed",
+            "channel": 0
+          },
+          "tram": {
+            "phase": "sealed"
+          }
+        },
+        "outfit": {
+          "hair": 0,
+          "top": 0,
+          "bottom": 0,
+          "shoes": 0
+        },
+        "atmosphere": {
+          "time": "day",
+          "weather": "clear"
+        },
+        "sound": false,
+        "panel": null
+      },
+      "captureConsistency": {
+        "initialCrowdCount": 0,
+        "finalCrowdCount": 0,
+        "allSampleCountsMatchRequestedCount": true,
+        "viewportUnchanged": true,
+        "playerStationary": true,
+        "initialPlayerNormal": [
+          0.043057396729127936,
+          -0.3246442428452885,
+          0.9448556377427823
+        ],
+        "finalPlayerNormal": [
+          0.043057396729127936,
+          -0.3246442428452885,
+          0.9448556377427823
+        ],
+        "initialCamera": {
+          "eye": [
+            0.7974311968677453,
+            -7.399787737421785,
+            17.49890655982824
+          ],
+          "quaternion": [
+            0.7581129185574011,
+            0.01484198185321067,
+            -0.01726477475767226,
+            0.6517257443462049
+          ],
+          "fov": 58,
+          "aspect": 1.7777777777777777,
+          "near": 0.035,
+          "view": {
+            "enabled": true,
+            "fullWidth": 1280,
+            "fullHeight": 720,
+            "offsetX": 140.8,
+            "offsetY": -61.2,
+            "width": 1280,
+            "height": 720
+          }
+        },
+        "finalCamera": {
+          "eye": [
+            0.7974311968677453,
+            -7.399787737421785,
+            17.49890655982824
+          ],
+          "quaternion": [
+            0.7581129185574011,
+            0.01484198185321067,
+            -0.01726477475767226,
+            0.6517257443462049
+          ],
+          "fov": 58,
+          "aspect": 1.7777777777777777,
+          "near": 0.035,
+          "view": {
+            "enabled": true,
+            "fullWidth": 1280,
+            "fullHeight": 720,
+            "offsetX": 140.8,
+            "offsetY": -61.2,
+            "width": 1280,
+            "height": 720
+          }
+        }
+      },
+      "crowdActivity": {
+        "method": "Arrival and travel differences use final minus initial counters. Activity span projects observed positions onto a local tangent plane; it describes spatial coverage rather than accumulated small steps. DestinationsVisited is cumulative, with newly visited destinations separately identified.",
+        "people": [
+          {
+            "id": 0,
+            "family": "pier-waiting",
+            "initialArrivals": 0,
+            "finalArrivals": 0,
+            "arrivalsDuringCapture": 0,
+            "initialDestinationsVisited": [
+              0
+            ],
+            "finalDestinationsVisited": [
+              0
+            ],
+            "newDestinationsDuringCapture": [],
+            "travelledDuringCaptureWorldUnits": 0,
+            "travelledInLast20SecondsWorldUnits": 0,
+            "maximumDisplacementFromInitialWorldUnits": 0,
+            "finalDisplacementFromInitialWorldUnits": 0,
+            "tangentPlaneActivitySpanWorldUnits": {
+              "east": 0,
+              "north": 0
+            },
+            "observedStateFrameCounts": {
+              "waiting": 6940
+            },
+            "finalStalledForSeconds": 0
+          },
+          {
+            "id": 1,
+            "family": "pier-waiting",
+            "initialArrivals": 0,
+            "finalArrivals": 0,
+            "arrivalsDuringCapture": 0,
+            "initialDestinationsVisited": [
+              1
+            ],
+            "finalDestinationsVisited": [
+              1
+            ],
+            "newDestinationsDuringCapture": [],
+            "travelledDuringCaptureWorldUnits": 0,
+            "travelledInLast20SecondsWorldUnits": 0,
+            "maximumDisplacementFromInitialWorldUnits": 0,
+            "finalDisplacementFromInitialWorldUnits": 0,
+            "tangentPlaneActivitySpanWorldUnits": {
+              "east": 0,
+              "north": 0
+            },
+            "observedStateFrameCounts": {
+              "waiting": 6940
+            },
+            "finalStalledForSeconds": 0
+          },
+          {
+            "id": 2,
+            "family": "promenade",
+            "initialArrivals": 0,
+            "finalArrivals": 0,
+            "arrivalsDuringCapture": 0,
+            "initialDestinationsVisited": [
+              0
+            ],
+            "finalDestinationsVisited": [
+              0
+            ],
+            "newDestinationsDuringCapture": [],
+            "travelledDuringCaptureWorldUnits": 0,
+            "travelledInLast20SecondsWorldUnits": 0,
+            "maximumDisplacementFromInitialWorldUnits": 0,
+            "finalDisplacementFromInitialWorldUnits": 0,
+            "tangentPlaneActivitySpanWorldUnits": {
+              "east": 0,
+              "north": 0
+            },
+            "observedStateFrameCounts": {
+              "waiting": 6940
+            },
+            "finalStalledForSeconds": 0
+          },
+          {
+            "id": 3,
+            "family": "promenade",
+            "initialArrivals": 0,
+            "finalArrivals": 0,
+            "arrivalsDuringCapture": 0,
+            "initialDestinationsVisited": [
+              1
+            ],
+            "finalDestinationsVisited": [
+              1
+            ],
+            "newDestinationsDuringCapture": [],
+            "travelledDuringCaptureWorldUnits": 0,
+            "travelledInLast20SecondsWorldUnits": 0,
+            "maximumDisplacementFromInitialWorldUnits": 0,
+            "finalDisplacementFromInitialWorldUnits": 0,
+            "tangentPlaneActivitySpanWorldUnits": {
+              "east": 0,
+              "north": 0
+            },
+            "observedStateFrameCounts": {
+              "waiting": 6940
+            },
+            "finalStalledForSeconds": 0
+          },
+          {
+            "id": 4,
+            "family": "tram-market",
+            "initialArrivals": 0,
+            "finalArrivals": 0,
+            "arrivalsDuringCapture": 0,
+            "initialDestinationsVisited": [
+              0
+            ],
+            "finalDestinationsVisited": [
+              0
+            ],
+            "newDestinationsDuringCapture": [],
+            "travelledDuringCaptureWorldUnits": 0,
+            "travelledInLast20SecondsWorldUnits": 0,
+            "maximumDisplacementFromInitialWorldUnits": 0,
+            "finalDisplacementFromInitialWorldUnits": 0,
+            "tangentPlaneActivitySpanWorldUnits": {
+              "east": 0,
+              "north": 0
+            },
+            "observedStateFrameCounts": {
+              "waiting": 6940
+            },
+            "finalStalledForSeconds": 0
+          },
+          {
+            "id": 5,
+            "family": "tram-market",
+            "initialArrivals": 0,
+            "finalArrivals": 0,
+            "arrivalsDuringCapture": 0,
+            "initialDestinationsVisited": [
+              1
+            ],
+            "finalDestinationsVisited": [
+              1
+            ],
+            "newDestinationsDuringCapture": [],
+            "travelledDuringCaptureWorldUnits": 0,
+            "travelledInLast20SecondsWorldUnits": 0,
+            "maximumDisplacementFromInitialWorldUnits": 0,
+            "finalDisplacementFromInitialWorldUnits": 0,
+            "tangentPlaneActivitySpanWorldUnits": {
+              "east": 0,
+              "north": 0
+            },
+            "observedStateFrameCounts": {
+              "waiting": 6940
+            },
+            "finalStalledForSeconds": 0
+          }
+        ],
+        "allEnabledPeopleHaveNewArrivals": null,
+        "allEnabledPeopleContinueTravellingInLast20Seconds": null
+      },
+      "notes": [
+        "Final same-camera foreground capture at normal speed. Frame intervals are animation-loop callback intervals, not isolated GPU timings.",
+        "Count is the enabled pedestrian count; it does not imply every pedestrian is simultaneously inside the camera frustum."
+      ]
+    },
+    {
+      "id": "final-six",
+      "sources": {
+        "video": ".local-review-recordings/after-harbor-review-1796711032890.webm",
+        "rawJson": ".local-review-recordings/after-harbor-review-1796711032890.json"
+      },
+      "artifacts": {
+        "video": "records/final-six.webm",
+        "samplesGzip": "records/final-six.json.gz"
+      },
+      "preservation": {
+        "videoBytes": 15992115,
+        "videoSha256": "902d2e4a3de9fb54200b3c7784689d1cdba31d6ea818c1725680031b2b6c8460",
+        "rawJsonBytes": 14670701,
+        "rawJsonSha256": "efdc22d39489a030b5d6ea3deabed609eaffc42a2068473736c0507657583017",
+        "gzipBytes": 1056876,
+        "gzipSha256": "da47cf2e2636f437ca44a263c47c08c6ac4e12e7a3492617e26acdac6fc22342",
+        "verifiedVideoIdentical": true,
+        "verifiedGzipRestoresCompleteRawJson": true
+      },
+      "capturedAt": "2026-12-08T06:23:52.890Z",
+      "durationSeconds": 60.03970000000298,
+      "frameCount": 4672,
+      "sampleCount": 4672,
+      "reportedFrameIntervalMilliseconds": {
+        "p50": 12.599999994039536,
+        "p95": 15.700000002980232,
+        "p99": 18.200000002980232,
+        "over50": 0
+      },
+      "observedSampleIntervalMilliseconds": {
+        "samples": 4672,
+        "min": 9.700000002980232,
+        "max": 31.299999997019768,
+        "mean": 12.84796660958968,
+        "p50": 12.599999994039536,
+        "p95": 15.700000002980232,
+        "p99": 18.200000002980232
+      },
+      "initialOptions": {
+        "shot": "game",
+        "ink": true,
+        "debug": false,
+        "rate": 1,
+        "crowd": 6
+      },
+      "actualCrowdCount": 6,
+      "observedCrowdCounts": [
+        6
+      ],
+      "initialViewport": {
+        "width": 1280,
+        "height": 720,
+        "deviceDpr": 1.5,
+        "renderDpr": 1,
+        "drawingWidth": 1280,
+        "drawingHeight": 720
+      },
+      "finalViewport": {
+        "width": 1280,
+        "height": 720,
+        "deviceDpr": 1.5,
+        "renderDpr": 1,
+        "drawingWidth": 1280,
+        "drawingHeight": 720
+      },
+      "simulationSeconds": 60.0288999999882,
+      "animationStateFrameCounts": {
+        "idle": 4672
+      },
+      "footSupport": [
+        {
+          "index": 0,
+          "observedSamples": 4672,
+          "stableSupportResidualWorldUnits": {
+            "samples": 4672,
+            "min": 0.0002942398909559399,
+            "max": 0.0002942398909559399,
+            "mean": 0.00029423989095594353,
+            "p50": 0.0002942398909559399,
+            "p95": 0.0002942398909559399,
+            "p99": 0.0002942398909559399
+          },
+          "stableSamplesAbovePoint01": 0,
+          "stableSamplesAbovePoint03": 0,
+          "nonStableOrUnmeasuredSamples": 0,
+          "modes": {
+            "planted": 4672
+          }
+        },
+        {
+          "index": 1,
+          "observedSamples": 4672,
+          "stableSupportResidualWorldUnits": {
+            "samples": 4672,
+            "min": 0.0003105805458131306,
+            "max": 0.0003105805458131306,
+            "mean": 0.0003105805458131571,
+            "p50": 0.0003105805458131306,
+            "p95": 0.0003105805458131306,
+            "p99": 0.0003105805458131306
+          },
+          "stableSamplesAbovePoint01": 0,
+          "stableSamplesAbovePoint03": 0,
+          "nonStableOrUnmeasuredSamples": 0,
+          "modes": {
+            "planted": 4672
+          }
+        }
+      ],
+      "performance": {
+        "phaseFrameCounts": {
+          "idle": 4672
+        },
+        "receiveHandSeparationWorldUnits": {
+          "samples": 0,
+          "min": null,
+          "max": null,
+          "mean": null,
+          "p50": null,
+          "p95": null,
+          "p99": null
+        },
+        "deviceContactErrorWorldUnits": {
+          "samples": 0,
+          "min": null,
+          "max": null,
+          "mean": null,
+          "p50": null,
+          "p95": null,
+          "p99": null
+        }
+      },
+      "initialStoryState": {
+        "step": 0,
+        "deviceProgress": {
+          "pier": {
+            "phase": "sealed",
+            "channel": 0
+          },
+          "tram": {
+            "phase": "sealed"
+          }
+        },
+        "outfit": {
+          "hair": 0,
+          "top": 0,
+          "bottom": 0,
+          "shoes": 0
+        },
+        "atmosphere": {
+          "time": "day",
+          "weather": "clear"
+        },
+        "sound": false,
+        "panel": null
+      },
+      "finalStoryState": {
+        "step": 0,
+        "deviceProgress": {
+          "pier": {
+            "phase": "sealed",
+            "channel": 0
+          },
+          "tram": {
+            "phase": "sealed"
+          }
+        },
+        "outfit": {
+          "hair": 0,
+          "top": 0,
+          "bottom": 0,
+          "shoes": 0
+        },
+        "atmosphere": {
+          "time": "day",
+          "weather": "clear"
+        },
+        "sound": false,
+        "panel": null
+      },
+      "captureConsistency": {
+        "initialCrowdCount": 6,
+        "finalCrowdCount": 6,
+        "allSampleCountsMatchRequestedCount": true,
+        "viewportUnchanged": true,
+        "playerStationary": true,
+        "initialPlayerNormal": [
+          0.043057396729127936,
+          -0.3246442428452885,
+          0.9448556377427823
+        ],
+        "finalPlayerNormal": [
+          0.043057396729127936,
+          -0.3246442428452885,
+          0.9448556377427823
+        ],
+        "initialCamera": {
+          "eye": [
+            0.7974311968677453,
+            -7.399787737421786,
+            17.49890655982824
+          ],
+          "quaternion": [
+            0.7581129185574011,
+            0.014841981853210673,
+            -0.017264774757672265,
+            0.651725744346205
+          ],
+          "fov": 58,
+          "aspect": 1.7777777777777777,
+          "near": 0.035,
+          "view": {
+            "enabled": true,
+            "fullWidth": 1280,
+            "fullHeight": 720,
+            "offsetX": 140.8,
+            "offsetY": -61.199999999999974,
+            "width": 1280,
+            "height": 720
+          }
+        },
+        "finalCamera": {
+          "eye": [
+            0.7974311968677453,
+            -7.399787737421786,
+            17.49890655982824
+          ],
+          "quaternion": [
+            0.7581129185574011,
+            0.014841981853210673,
+            -0.017264774757672265,
+            0.651725744346205
+          ],
+          "fov": 58,
+          "aspect": 1.7777777777777777,
+          "near": 0.035,
+          "view": {
+            "enabled": true,
+            "fullWidth": 1280,
+            "fullHeight": 720,
+            "offsetX": 140.8,
+            "offsetY": -61.199999999999974,
+            "width": 1280,
+            "height": 720
+          }
+        }
+      },
+      "crowdActivity": {
+        "method": "Arrival and travel differences use final minus initial counters. Activity span projects observed positions onto a local tangent plane; it describes spatial coverage rather than accumulated small steps. DestinationsVisited is cumulative, with newly visited destinations separately identified.",
+        "people": [
+          {
+            "id": 0,
+            "family": "pier-waiting",
+            "initialArrivals": 1,
+            "finalArrivals": 4,
+            "arrivalsDuringCapture": 3,
+            "initialDestinationsVisited": [
+              0,
+              1
+            ],
+            "finalDestinationsVisited": [
+              0,
+              1,
+              2
+            ],
+            "newDestinationsDuringCapture": [
+              2
+            ],
+            "travelledDuringCaptureWorldUnits": 8.896380776382903,
+            "travelledInLast20SecondsWorldUnits": 2.67964471763072,
+            "maximumDisplacementFromInitialWorldUnits": 1.350474197958305,
+            "finalDisplacementFromInitialWorldUnits": 0.7731086238223948,
+            "tangentPlaneActivitySpanWorldUnits": {
+              "east": 2.4734138696979793,
+              "north": 1.3003353948662313
+            },
+            "observedStateFrameCounts": {
+              "waiting": 906,
+              "walking": 2268,
+              "yielding": 1457,
+              "planning": 41
+            },
+            "finalStalledForSeconds": 0.8061000000000054
+          },
+          {
+            "id": 1,
+            "family": "pier-waiting",
+            "initialArrivals": 1,
+            "finalArrivals": 5,
+            "arrivalsDuringCapture": 4,
+            "initialDestinationsVisited": [
+              1,
+              0
+            ],
+            "finalDestinationsVisited": [
+              1,
+              0,
+              2
+            ],
+            "newDestinationsDuringCapture": [
+              2
+            ],
+            "travelledDuringCaptureWorldUnits": 8.997765435139115,
+            "travelledInLast20SecondsWorldUnits": 3.1257371324499283,
+            "maximumDisplacementFromInitialWorldUnits": 2.478663451347618,
+            "finalDisplacementFromInitialWorldUnits": 1.3237321036626166,
+            "tangentPlaneActivitySpanWorldUnits": {
+              "east": 2.4769032972579668,
+              "north": 0.38336602308301104
+            },
+            "observedStateFrameCounts": {
+              "walking": 2912,
+              "yielding": 267,
+              "planning": 17,
+              "waiting": 1476
+            },
+            "finalStalledForSeconds": 0.048499999999999995
+          },
+          {
+            "id": 2,
+            "family": "promenade",
+            "initialArrivals": 0,
+            "finalArrivals": 5,
+            "arrivalsDuringCapture": 5,
+            "initialDestinationsVisited": [
+              0
+            ],
+            "finalDestinationsVisited": [
+              0,
+              1,
+              2
+            ],
+            "newDestinationsDuringCapture": [
+              1,
+              2
+            ],
+            "travelledDuringCaptureWorldUnits": 11.59487858254156,
+            "travelledInLast20SecondsWorldUnits": 4.127321948358734,
+            "maximumDisplacementFromInitialWorldUnits": 2.109096967631476,
+            "finalDisplacementFromInitialWorldUnits": 0.5314496643853129,
+            "tangentPlaneActivitySpanWorldUnits": {
+              "east": 2.70079192854248,
+              "north": 1.7350929109533144
+            },
+            "observedStateFrameCounts": {
+              "walking": 2045,
+              "yielding": 664,
+              "waiting": 1915,
+              "planning": 48
+            },
+            "finalStalledForSeconds": 1.1211000000000049
+          },
+          {
+            "id": 3,
+            "family": "promenade",
+            "initialArrivals": 0,
+            "finalArrivals": 4,
+            "arrivalsDuringCapture": 4,
+            "initialDestinationsVisited": [
+              1
+            ],
+            "finalDestinationsVisited": [
+              1,
+              0,
+              2
+            ],
+            "newDestinationsDuringCapture": [
+              0,
+              2
+            ],
+            "travelledDuringCaptureWorldUnits": 11.448498831951742,
+            "travelledInLast20SecondsWorldUnits": 4.566011816232514,
+            "maximumDisplacementFromInitialWorldUnits": 1.8730730974439984,
+            "finalDisplacementFromInitialWorldUnits": 0.1093085889333655,
+            "tangentPlaneActivitySpanWorldUnits": {
+              "east": 2.641246088353397,
+              "north": 1.7410502605347031
+            },
+            "observedStateFrameCounts": {
+              "yielding": 467,
+              "planning": 8,
+              "walking": 2782,
+              "waiting": 1415
+            },
+            "finalStalledForSeconds": 0.09689999999999419
+          },
+          {
+            "id": 4,
+            "family": "tram-market",
+            "initialArrivals": 0,
+            "finalArrivals": 3,
+            "arrivalsDuringCapture": 3,
+            "initialDestinationsVisited": [
+              0
+            ],
+            "finalDestinationsVisited": [
+              0,
+              2,
+              1
+            ],
+            "newDestinationsDuringCapture": [
+              2,
+              1
+            ],
+            "travelledDuringCaptureWorldUnits": 7.969843238189588,
+            "travelledInLast20SecondsWorldUnits": 2.5874715353316704,
+            "maximumDisplacementFromInitialWorldUnits": 1.6843002235412858,
+            "finalDisplacementFromInitialWorldUnits": 0.7832556794609945,
+            "tangentPlaneActivitySpanWorldUnits": {
+              "east": 2.4338953657075306,
+              "north": 1.1989042766970675
+            },
+            "observedStateFrameCounts": {
+              "waiting": 1943,
+              "yielding": 1052,
+              "planning": 72,
+              "walking": 1605
+            },
+            "finalStalledForSeconds": 0.16360000000000585
+          },
+          {
+            "id": 5,
+            "family": "tram-market",
+            "initialArrivals": 0,
+            "finalArrivals": 3,
+            "arrivalsDuringCapture": 3,
+            "initialDestinationsVisited": [
+              1
+            ],
+            "finalDestinationsVisited": [
+              1,
+              0,
+              2
+            ],
+            "newDestinationsDuringCapture": [
+              0,
+              2
+            ],
+            "travelledDuringCaptureWorldUnits": 9.963190162830458,
+            "travelledInLast20SecondsWorldUnits": 4.07605675067021,
+            "maximumDisplacementFromInitialWorldUnits": 1.4427520396369122,
+            "finalDisplacementFromInitialWorldUnits": 0.7863939106071554,
+            "tangentPlaneActivitySpanWorldUnits": {
+              "east": 2.3278240069648577,
+              "north": 0.7840519287852228
+            },
+            "observedStateFrameCounts": {
+              "yielding": 1026,
+              "planning": 69,
+              "walking": 1586,
+              "waiting": 1991
+            },
+            "finalStalledForSeconds": 0.9029999999999994
+          }
+        ],
+        "allEnabledPeopleHaveNewArrivals": true,
+        "allEnabledPeopleContinueTravellingInLast20Seconds": true
+      },
+      "notes": [
+        "Final same-camera foreground capture at normal speed. Frame intervals are animation-loop callback intervals, not isolated GPU timings.",
+        "Count is the enabled pedestrian count; it does not imply every pedestrian is simultaneously inside the camera frustum."
+      ]
+    },
+    {
+      "id": "final-gameplay",
+      "sources": {
+        "video": ".local-review-recordings/after-harbor-review-1796711202551.webm",
+        "rawJson": ".local-review-recordings/after-harbor-review-1796711202551.json"
+      },
+      "artifacts": {
+        "video": "records/final-gameplay.webm",
+        "samplesGzip": "records/final-gameplay.json.gz"
+      },
+      "preservation": {
+        "videoBytes": 14705160,
+        "videoSha256": "aded4c828287c49538ea5b72e1aedda98067c68451f6765b37801adbd09da5e4",
+        "rawJsonBytes": 11579815,
+        "rawJsonSha256": "efb270aa8756415c932d02c541d7aa3023c934a577daf702a277a3bb5558c70d",
+        "gzipBytes": 721253,
+        "gzipSha256": "84e695f2ac762feb193d57ef3b3e2c3a922b269d2fef0caed7a4ce02b3181e4d",
+        "verifiedVideoIdentical": true,
+        "verifiedGzipRestoresCompleteRawJson": true
+      },
+      "capturedAt": "2026-12-08T06:26:42.550Z",
+      "durationSeconds": 60.05570000000298,
+      "frameCount": 3731,
+      "sampleCount": 3731,
+      "reportedFrameIntervalMilliseconds": {
+        "p50": 13.600000008940697,
+        "p95": 33.3999999910593,
+        "p99": 39.099999994039536,
+        "over50": 15
+      },
+      "observedSampleIntervalMilliseconds": {
+        "samples": 3731,
+        "min": 7.700000002980232,
+        "max": 94.1000000089407,
+        "mean": 16.09169123559607,
+        "p50": 13.600000008940697,
+        "p95": 33.3999999910593,
+        "p99": 39.099999994039536
+      },
+      "initialOptions": {
+        "shot": "game",
+        "ink": true,
+        "debug": false,
+        "rate": 1,
+        "crowd": 6
+      },
+      "actualCrowdCount": 6,
+      "observedCrowdCounts": [
+        6
+      ],
+      "initialViewport": {
+        "width": 1280,
+        "height": 720,
+        "deviceDpr": 1.0000000298023224,
+        "renderDpr": 1,
+        "drawingWidth": 1280,
+        "drawingHeight": 720
+      },
+      "finalViewport": {
+        "width": 1280,
+        "height": 720,
+        "deviceDpr": 1.0000000298023224,
+        "renderDpr": 1,
+        "drawingWidth": 1280,
+        "drawingHeight": 720
+      },
+      "simulationSeconds": 60.04720000001993,
+      "animationStateFrameCounts": {
+        "idle": 1964,
+        "interact": 1270,
+        "start": 46,
+        "walk": 231,
+        "stop": 32,
+        "turn": 3,
+        "run": 130,
+        "airborne": 55
+      },
+      "footSupport": [
+        {
+          "index": 0,
+          "observedSamples": 3731,
+          "stableSupportResidualWorldUnits": {
+            "samples": 3295,
+            "min": 0.000029759062895799762,
+            "max": 0.011587845111650622,
+            "mean": 0.0003869973653263492,
+            "p50": 0.0003132212677568856,
+            "p95": 0.0009076051488365369,
+            "p99": 0.001885090852723092
+          },
+          "stableSamplesAbovePoint01": 1,
+          "stableSamplesAbovePoint03": 0,
+          "nonStableOrUnmeasuredSamples": 436,
+          "modes": {
+            "planted": 3414,
+            "releasing": 230,
+            "free": 87
+          }
+        },
+        {
+          "index": 1,
+          "observedSamples": 3731,
+          "stableSupportResidualWorldUnits": {
+            "samples": 3271,
+            "min": 0.00004626867073696181,
+            "max": 0.00448964230789046,
+            "mean": 0.0007820559183076649,
+            "p50": 0.0008369529954724059,
+            "p95": 0.0011393963799197632,
+            "p99": 0.0027492908257882986
+          },
+          "stableSamplesAbovePoint01": 0,
+          "stableSamplesAbovePoint03": 0,
+          "nonStableOrUnmeasuredSamples": 460,
+          "modes": {
+            "planted": 3390,
+            "releasing": 243,
+            "free": 98
+          }
+        }
+      ],
+      "performance": {
+        "phaseFrameCounts": {
+          "idle": 2851,
+          "notice": 28,
+          "retrieve": 44,
+          "unfold": 41,
+          "read": 91,
+          "respond": 377,
+          "putaway": 45,
+          "collect": 54,
+          "offer": 106,
+          "receive": 47,
+          "stow": 47
+        },
+        "phaseSequence": [
+          {
+            "atSeconds": 0.027799999997019768,
+            "phase": "idle"
+          },
+          {
+            "atSeconds": 1.0454000000059605,
+            "phase": "notice"
+          },
+          {
+            "atSeconds": 1.6204000000059604,
+            "phase": "retrieve"
+          },
+          {
+            "atSeconds": 2.5112999999970196,
+            "phase": "unfold"
+          },
+          {
+            "atSeconds": 3.309,
+            "phase": "read"
+          },
+          {
+            "atSeconds": 5.10729999999702,
+            "phase": "respond"
+          },
+          {
+            "atSeconds": 12.87479999999702,
+            "phase": "putaway"
+          },
+          {
+            "atSeconds": 13.94370000000298,
+            "phase": "collect"
+          },
+          {
+            "atSeconds": 14.5955,
+            "phase": "offer"
+          },
+          {
+            "atSeconds": 15.84159999999404,
+            "phase": "receive"
+          },
+          {
+            "atSeconds": 16.39270000000298,
+            "phase": "stow"
+          },
+          {
+            "atSeconds": 16.9905,
+            "phase": "idle"
+          }
+        ],
+        "receiveHandSeparationWorldUnits": {
+          "samples": 47,
+          "min": 0.00528434706395899,
+          "max": 0.005288578823245214,
+          "mean": 0.005286538920322214,
+          "p50": 0.005286604209410885,
+          "p95": 0.005288417410053331,
+          "p99": 0.005288578823245214
+        },
+        "deviceContactErrorWorldUnits": {
+          "samples": 395,
+          "min": 2.220446049250313e-16,
+          "max": 7.337557957613285e-15,
+          "mean": 3.6264895528667185e-15,
+          "p50": 3.614624287906422e-15,
+          "p95": 3.6687789788066426e-15,
+          "p99": 7.16416517438997e-15
+        },
+        "lastDeviceContactAtSeconds": 35.002,
+        "animationStateFrameCountsAfterLastDeviceContact": {
+          "interact": 3,
+          "stop": 32,
+          "idle": 1404,
+          "turn": 3,
+          "walk": 197,
+          "start": 42,
+          "run": 130,
+          "airborne": 55
+        },
+        "uniquePhysicalLetterIdsInEveryObservedFrame": true,
+        "bundleOwnerSequence": [
+          "bundle-tray",
+          "npc-right",
+          "hero-right",
+          "bag"
+        ]
+      },
+      "initialStoryState": {
+        "step": 0,
+        "deviceProgress": {
+          "pier": {
+            "phase": "sealed",
+            "channel": 0
+          },
+          "tram": {
+            "phase": "sealed"
+          }
+        },
+        "outfit": {
+          "hair": 0,
+          "top": 0,
+          "bottom": 0,
+          "shoes": 0
+        },
+        "atmosphere": {
+          "time": "day",
+          "weather": "clear"
+        },
+        "sound": false,
+        "panel": null
+      },
+      "finalStoryState": {
+        "step": 1,
+        "deviceProgress": {
+          "pier": {
+            "phase": "complete",
+            "channel": 2
+          },
+          "tram": {
+            "phase": "sealed"
+          }
+        },
+        "outfit": {
+          "hair": 0,
+          "top": 0,
+          "bottom": 0,
+          "shoes": 0
+        },
+        "atmosphere": {
+          "time": "day",
+          "weather": "clear"
+        },
+        "sound": false,
+        "panel": null
+      },
+      "captureConsistency": {
+        "initialCrowdCount": 6,
+        "finalCrowdCount": 6,
+        "allSampleCountsMatchRequestedCount": true,
+        "viewportUnchanged": true
+      },
+      "verifiedCoverage": {
+        "fullPierPhaseSet": true,
+        "completedPierRadio": true,
+        "questAdvancesFromZeroToOne": true,
+        "movementAfterDeviceContact": true
+      },
+      "notes": [
+        "Final frozen-code continuous 60-second mixed gameplay capture, per operator. Source video copied without cuts or concatenation; complete raw samples are retained.",
+        "Includes the full first-pier performance, radio completion, return to movement with walking/running/turning/jumping, and six enabled pedestrians.",
+        "The operator reports no preset or mid-record teleport. The raw capture is not a keyboard/preset event log.",
+        "Mixed interaction/gameplay frame intervals are not interchangeable with the stationary final-zero/final-six comparison. Actual viewport and device DPR are recorded separately."
+      ]
+    }
+  ],
+  "pending": [],
+  "additionalSnapshots": [
+    {
+      "source": "after-bell.json",
+      "sha256": "9dff7c7203de12b12fe82ce27ba2fee92ce3c9627e8e933e2081f378f79b0237",
+      "capturedAt": "2026-12-08T06:07:31.162Z",
+      "deviceContactErrorWorldUnits": 2.6645352591003757e-15,
+      "viewport": {
+        "width": 1280,
+        "height": 720,
+        "deviceDpr": 1.5,
+        "renderDpr": 1,
+        "drawingWidth": 1280,
+        "drawingHeight": 720
+      },
+      "notes": "Single final bell-contact snapshot; not a continuous video or a timing benchmark."
+    }
+  ],
+  "exclusions": [
+    {
+      "reason": "An intermediate approximately 1 FPS capture was recorded while the ChatGPT host was minimized and throttled. It is excluded from the gameplay performance comparison.",
+      "scope": "Only final-zero and final-six are the final controlled crowd comparison."
+    }
+  ],
+  "finalCrowdComparison": {
+    "clipIds": [
+      "final-zero",
+      "final-six"
+    ],
+    "sameInitialViewport": true,
+    "samePlayerNormal": true,
+    "cameraPositionDifferenceWorldUnits": 8.881784197001252e-16,
+    "initialCameraFov": 58,
+    "frameIntervalIncreaseMilliseconds": {
+      "p50": 4.199999988079071,
+      "p95": 5,
+      "p99": 5.200000002980232
+    },
+    "sixPersonArrivalsDuringCapture": [
+      3,
+      4,
+      5,
+      4,
+      3,
+      3
+    ],
+    "limits": "Same device/session, viewport, camera and stationary-player position. Measurements cover this recorded scene and active routes; they are not a guarantee for every device or scene."
+  }
+}

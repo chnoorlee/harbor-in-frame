@@ -110,6 +110,10 @@ function makeRadio(root, m) {
   root.add(dial);
   const knob = mesh(dial, new THREE.CylinderGeometry(.031, .031, .022, 12), m.green, [0, 0, 0]);
   knob.rotation.x = Math.PI / 2;
+  const contact = new THREE.Object3D();
+  contact.name = 'radio-hand-contact';
+  contact.position.set(0, 0, .014);
+  dial.add(contact);
   block(dial, m.cream, [0, .018, .013], [.005, .016, .003]);
   // Five fixed marks stay put while the dial pointer and receiving needle move.
   for (let channel = 0; channel < 5; channel++) {
@@ -133,7 +137,7 @@ function makeRadio(root, m) {
   const slip = envelope(reservation, m, [0, -.069, .006], 'radio-reservation-envelope');
   slip.visible = true;
   reservation.visible = false;
-  return { dial, needle, signal, lamp, reservation };
+  return { dial, needle, signal, lamp, reservation, contact };
 }
 
 function makeBell(root, m) {
@@ -161,7 +165,12 @@ function makeBell(root, m) {
   block(striker, m.ink, [0, -.034, 0], [.005, .068, .005]);
   mesh(striker, new THREE.SphereGeometry(.012, 8, 6), m.ink, [0, -.065, 0]);
   const pull = block(striker, m.red, [0, -.106, 0], [.006, .06, .006]);
+  pull.name = 'bell-pull-handle';
   pull.rotation.z = -.07;
+  const contact = new THREE.Object3D();
+  contact.name = 'bell-hand-contact';
+  contact.position.set(0, -.012, .005);
+  pull.add(contact);
   label(root, labelMaterial(['叮  叮', '· · ·'], { paper: '#d3bb87' }), [-.107, .282, .03], .145, .105, 'bell-ticket-clue');
   block(root, m.cream, [-.107, .337, .028], [.018, .015, .004]);
   const status = label(root, labelMaterial(['—']), [0, .178, .024], .081, .043, 'bell-signal');
@@ -177,7 +186,7 @@ function makeBell(root, m) {
   root.add(pulse);
   pulse.visible = false;
   const letter = envelope(root, m, [.105, .164, .039], 'bell-envelope');
-  return { pivot, striker, pulse, pulseMaterial, status, letter };
+  return { pivot, striker, pulse, pulseMaterial, status, letter, contact };
 }
 
 /** Physical, locally animated story props. All quest progression stays in story state. */
@@ -201,8 +210,8 @@ export function createStoryDevices(scene, { groundRadius, anchors }) {
   let completeAge = Infinity;
 
   const items = [
-    { id: 'pier-radio', quest: 'pier', ...radioMount, label: '碼頭對講機', height: .365 },
-    { id: 'tram-bell', quest: 'tram', ...bellMount, label: '舊電車鈴', height: .425 },
+    { id: 'pier-radio', quest: 'pier', ...radioMount, contact: radio.contact, label: '碼頭對講機', height: .365 },
+    { id: 'tram-bell', quest: 'tram', ...bellMount, contact: bell.contact, label: '舊電車鈴', height: .425 },
   ].map(({ height, ...item }) => {
     item.root.traverse(object => { object.userData.cameraObstacle = false; });
     item.root.updateMatrixWorld(true);
