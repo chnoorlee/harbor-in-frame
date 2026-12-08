@@ -1,0 +1,65 @@
+{
+  "capturedAt": "2026-12-08T01:18:23.783Z",
+  "preset": "boc-corner",
+  "state": {
+    "step": 1,
+    "outfit": {
+      "hair": 0,
+      "top": 0,
+      "bottom": 0,
+      "shoes": 0
+    },
+    "atmosphere": {
+      "time": "day",
+      "weather": "clear"
+    },
+    "sound": false,
+    "panel": null
+  },
+  "position": [
+    0.22828050695413848,
+    -0.3972393860575819,
+    0.8888694394056739
+  ],
+  "heading": [
+    0.9734087577396378,
+    0.11099965100726349,
+    -0.20038579748086122
+  ],
+  "worldTime": 23.590500000000016,
+  "mode": "play",
+  "viewport": {
+    "width": 1280,
+    "height": 720,
+    "deviceDpr": 1.5,
+    "renderDpr": 1.5,
+    "drawingWidth": 1920,
+    "drawingHeight": 1080
+  },
+  "camera": {
+    "eye": [
+      4.138302760821181,
+      -8.800592937432231,
+      16.528545317168103
+    ],
+    "quaternion": [
+      0.7719783763622629,
+      0.05948133399112191,
+      -0.13253546721727832,
+      0.6188260719016443
+    ],
+    "fov": 57.999999999997655,
+    "aspect": 1.7777777777777777,
+    "near": 0.035,
+    "view": {
+      "enabled": true,
+      "fullWidth": 1280,
+      "fullHeight": 720,
+      "offsetX": 140.8,
+      "offsetY": -61.2,
+      "width": 1280,
+      "height": 720
+    }
+  },
+  "reducedMotion": false
+}

@@ -19,8 +19,10 @@ const sites = new Map(HARBOUR_SITES.map((site) => [site.id, site]));
 const docks = new Map(FERRY_DOCKS.map((dock) => [dock.id, dock]));
 const interactionDistance = INTERACTION_DISTANCE;
 const mapVersion = 2;
-const saveKey = 'little-hong-kong:letters:v1';
+const reviewMode = import.meta.env.DEV && new URLSearchParams(location.search).has('review');
+const saveKey = reviewMode ? 'little-hong-kong:review:letters:v1' : 'little-hong-kong:letters:v1';
 const legacySaveKey = 'little-hong-kong:last-ferry:v1';
+let reviewTools;
 let state = readSave() ?? freshState();
 let active = false;
 let failed = false;
@@ -48,6 +50,7 @@ function readSave() {
   try {
     const data = JSON.parse(localStorage.getItem(saveKey));
     if (!data || typeof data !== 'object') {
+      if (reviewMode) return state;
       // A new chapter starts at letter one; the previous chapter remains untouched.
       const legacy = JSON.parse(localStorage.getItem(legacySaveKey));
       state.sound = legacy?.sound === true;
@@ -804,6 +807,7 @@ function onFrame(frame) {
 runtime = createPlanetRuntime({
   canvas: world,
   onFrame,
+  onReviewFrame: reviewMode ? frame => reviewTools?.update(frame) : undefined,
   onInteract: interact,
   onFerryArrival,
   onError(error) {
@@ -881,3 +885,31 @@ window.addEventListener('pageshow', event => {
 runtime.setPosition(state.position);
 runtime.setOutfit?.(state.outfit);
 sync();
+
+// The baseline tools use the normal entry, renderer and controllers. Vite
+// removes this development-only import from production builds.
+if (reviewMode) void import('./baseline-review.js').then(({ installBaselineReview }) => {
+  reviewTools = installBaselineReview({
+    getState: () => ({ step: state.step, outfit: state.outfit, atmosphere: state.atmosphere, sound: state.sound,
+      panel: panel.open ? { kind: panel.dataset.kind, title: el('panel-title').textContent } : null }),
+    applyPreset(preset) {
+      if (panel.open) panel.close();
+      state = { ...freshState(), run: 'baseline-' + preset.id, started: true, step: preset.step,
+        position: normalAt(...preset.location).toArray(), atmosphere: { time: 'day', weather: 'clear' } };
+      active = true;
+      pinned = nearest = lastFrame = null;
+      awaitingArrival = false;
+      runtime.setMode('paused');
+      runtime.setTarget(stops[state.step]?.id ?? null);
+      runtime.setPosition(state.position);
+      showCrossing(null);
+      nearbyDock = null;
+      runtime.setOutfit(state.outfit);
+      sync();
+      runtime.resetView();
+      ambient.setEnabled(false);
+      save({ reset: true });
+      world.focus({ preventScroll: true });
+    },
+  });
+});

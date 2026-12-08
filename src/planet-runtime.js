@@ -37,7 +37,7 @@ function localNorth(normal, out) {
   return out.copy(axis).addScaledVector(normal, -axis.dot(normal)).normalize();
 }
 
-export function createPlanetRuntime({ canvas, onFrame, onInteract, onFerryArrival, onError }) {
+export function createPlanetRuntime({ canvas, onFrame, onReviewFrame, onInteract, onFerryArrival, onError }) {
   const nothing = () => {};
   const noRuntime = {
     setMode: nothing, setPosition: nothing, setJoystick: nothing,
@@ -761,6 +761,14 @@ export function createPlanetRuntime({ canvas, onFrame, onInteract, onFerryArriva
         pointerControl: drag && !drag.orbit && drag.gesture.dragging ? { x: drag.startX, y: drag.startY, dx: joystick.x * 42, dy: joystick.y * 42 } : null,
         ferry: ferry ? { fromId: ferry.fromId, toId: ferry.toId, progress: ferry.progress } : null,
         ...guidance,
+      });
+      onReviewFrame?.({
+        position: normal.toArray(), heading: heading.toArray(), worldTime: time, mode,
+        viewport: { width: viewport.width, height: viewport.height, deviceDpr: devicePixelRatio,
+          renderDpr: renderer.getPixelRatio(), drawingWidth: canvas.width, drawingHeight: canvas.height },
+        camera: { eye: camera.position.toArray(), quaternion: camera.quaternion.toArray(),
+          fov: camera.fov, aspect: camera.aspect, near: camera.near, view: camera.view },
+        reducedMotion: motionOff,
       });
       if (landed) {
         const arrival = landed;

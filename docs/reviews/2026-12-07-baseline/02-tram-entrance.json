@@ -1,0 +1,65 @@
+{
+  "capturedAt": "2026-12-08T01:13:46.108Z",
+  "preset": "tram-entrance",
+  "state": {
+    "step": 1,
+    "outfit": {
+      "hair": 0,
+      "top": 0,
+      "bottom": 0,
+      "shoes": 0
+    },
+    "atmosphere": {
+      "time": "day",
+      "weather": "clear"
+    },
+    "sound": false,
+    "panel": null
+  },
+  "position": [
+    0.3118055458332072,
+    -0.5501417724161322,
+    0.7746749846422643
+  ],
+  "heading": [
+    0.04227509452413229,
+    0.8225473939726574,
+    0.5671230916227674
+  ],
+  "worldTime": 22.52220000000035,
+  "mode": "play",
+  "viewport": {
+    "width": 1280,
+    "height": 720,
+    "deviceDpr": 1.5,
+    "renderDpr": 1.5,
+    "drawingWidth": 1920,
+    "drawingHeight": 1080
+  },
+  "camera": {
+    "eye": [
+      6.009253846202734,
+      -11.779772207469348,
+      14.323534058842863
+    ],
+    "quaternion": [
+      0.8310338352235738,
+      0.13790626184222746,
+      -0.0798709374323271,
+      0.532902674990455
+    ],
+    "fov": 58,
+    "aspect": 1.7777777777777777,
+    "near": 0.035,
+    "view": {
+      "enabled": true,
+      "fullWidth": 1280,
+      "fullHeight": 720,
+      "offsetX": 140.79999999999995,
+      "offsetY": -61.199999999999974,
+      "width": 1280,
+      "height": 720
+    }
+  },
+  "reducedMotion": false
+}

@@ -1,0 +1,68 @@
+{
+  "capturedAt": "2026-12-08T01:10:45.723Z",
+  "preset": "pier-start",
+  "state": {
+    "step": 0,
+    "outfit": {
+      "hair": 0,
+      "top": 0,
+      "bottom": 0,
+      "shoes": 0
+    },
+    "atmosphere": {
+      "time": "day",
+      "weather": "clear"
+    },
+    "sound": false,
+    "panel": null
+  },
+  "position": [
+    -0.14253569387575718,
+    -0.3023698907504445,
+    0.9424733551347331
+  ],
+  "heading": [
+    0.9325577224504105,
+    0.2780685130704006,
+    0.23024768475908666
+  ],
+  "worldTime": 112.76299999999551,
+  "mode": "play",
+  "viewport": {
+    "width": 1280,
+    "height": 720,
+    "deviceDpr": 1.5,
+    "renderDpr": 1.5,
+    "drawingWidth": 1920,
+    "drawingHeight": 1080
+  },
+  "camera": {
+    "eye": [
+      -3.6574516446452865,
+      -7.2873616616973615,
+      17.459393661584272
+    ],
+    "quaternion": [
+      0.736199358775631,
+      -0.19266321367979627,
+      -0.18714063755862786,
+      0.6211841691536198
+    ],
+    "fov": 58,
+    "aspect": 1.7777777777777777,
+    "near": 0.035,
+    "view": {
+      "enabled": true,
+      "fullWidth": 1280,
+      "fullHeight": 720,
+      "offsetX": 140.79999999999995,
+      "offsetY": -61.19999999999998,
+      "width": 1280,
+      "height": 720
+    }
+  },
+  "reducedMotion": false,
+  "notes": [
+    "Actual default-entry scene, wider camera selected using one downward wheel-page; preset establishes framing, not a completed route."
+  ]
+}

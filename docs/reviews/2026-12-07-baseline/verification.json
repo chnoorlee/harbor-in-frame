@@ -1,0 +1,116 @@
+{
+  "date": "2026-12-07",
+  "timeZone": "America/New_York",
+  "baselineCommit": "71b2ed25ca9288650c7ab9c6ef4d0a55e2bf21b7",
+  "localBranch": "codex/messenger-baseline-20261207",
+  "published": false,
+  "scope": "Prompt 0: baseline and developer capture tooling; no new gameplay implementation",
+  "tests": {
+    "command": "node --test",
+    "passed": 109,
+    "failed": 0,
+    "node": "v24.22.3"
+  },
+  "builds": {
+    "before": {
+      "script": "index-LHLXZMd-.js",
+      "kilobytes": 766.4,
+      "gzipKilobytes": 218.99
+    },
+    "after": {
+      "script": "index-BsjBlcEb.js",
+      "kilobytes": 766.79,
+      "gzipKilobytes": 219.13
+    },
+    "portable": "succeeded",
+    "warning": "Chunk exceeds 500 kB; no performance conclusion"
+  },
+  "browser": {
+    "name": "ChatGPT in-app browser",
+    "viewport": [
+      1280,
+      720
+    ],
+    "deviceDpr": 1.5,
+    "renderDpr": 1.5,
+    "drawingBuffer": [
+      1920,
+      1080
+    ],
+    "webglSceneRendered": true,
+    "gpu": "not recorded",
+    "audioListening": false
+  },
+  "checks": [
+    "Default entry reaches current Three.js scene",
+    "Open journal then Tab closes the panel: reproduced",
+    "Character front, tram entrance and pier screenshots captured in actual runtime",
+    "Zhou dialogue foreground obstruction reproduced after close and reopen",
+    "Existing radio puzzle exposes three text choices",
+    "Fixture-assisted first-letter approach, actual dialogue and ferry-channel choice produce 1/6",
+    "Reload and Continue retain review save at 1/6",
+    "Normal development entry has no review panel and retains original 0/6 progress",
+    "Production build contains neither review interface nor review save key",
+    "Inspected browser warning/error log returned no entries"
+  ],
+  "unverified": [
+    "Continuous pier-to-tram route recording",
+    "Full two-stop flow",
+    "All six stops end to end",
+    "Old-save migration end to end",
+    "Mobile touch input",
+    "Audio listening and spatial response",
+    "Frame times, load timing and hardware performance",
+    "Exact parity with Messenger"
+  ],
+  "captureLimits": [
+    "Presets stage location and task state, not a completed route",
+    "World animation time is recorded but not frozen",
+    "Viewport screenshots and camera metadata are successive samples after settling, not a frame-locked replay",
+    "No continuous recording API was used; no video or FPS claim"
+  ],
+  "screenshots": [
+    {
+      "file": "00-existing-follow.jpg",
+      "bytes": 100656,
+      "sha256": "3536ed8ddcfe4b407d4b3f4a97c56027c1323b731ab9d7a745c1e2e77b9c90f7",
+      "metadata": null
+    },
+    {
+      "file": "01-pier-overview.jpg",
+      "bytes": 75166,
+      "sha256": "0be7bc6c32ca2adf7b9939bbf9634a2dd9f83079614952d63177230a4279b06f",
+      "metadata": "01-pier-overview.json"
+    },
+    {
+      "file": "02-tram-entrance.jpg",
+      "bytes": 73162,
+      "sha256": "397a6a261168480c37c5f18b5dd581d3673bb925e32f7f9a0661cfaa35c7a281",
+      "metadata": "02-tram-entrance.json"
+    },
+    {
+      "file": "03-character-closeup.jpg",
+      "bytes": 63741,
+      "sha256": "bef8936bed1534143598f481d6949dc679bcd35c952170a84191b4cd4e029bf8",
+      "metadata": "03-character-closeup.json"
+    },
+    {
+      "file": "04-dialogue-nearby.jpg",
+      "bytes": 70402,
+      "sha256": "20adcde00a8c8be85a055e81f00a13f89cfd9b4b008cd09703cfb2819c695670",
+      "metadata": "04-dialogue-nearby.json"
+    },
+    {
+      "file": "05-tram-approach-occlusion.jpg",
+      "bytes": 66321,
+      "sha256": "4e4b13cdab3ab843fec9dfc7648d61448ec2c2792582b4650216d524ee6448ad",
+      "metadata": "05-tram-approach-occlusion.json"
+    },
+    {
+      "file": "06-radio-options.jpg",
+      "bytes": 63913,
+      "sha256": "c2c94020fe54c454d216a821a44bb851f117d335cb037407f30a7636d4802fff",
+      "metadata": null
+    }
+  ]
+}
