@@ -8,6 +8,19 @@ const forward = new Vector3(0, 0, 1);
 const origin = new Vector3();
 const material = new MeshToonMaterial();
 
+test('local camera queries retain nearby geometry and leave global occupancy untouched', () => {
+  const scene = new Scene();
+  building(scene, [0, 0, 2]);
+  building(scene, [40, 0, 0]);
+  const obstacles = createCameraObstacles(scene);
+  const local = obstacles.querySphere(origin, 4);
+  assert.equal(local.count, 1);
+  assert.equal(obstacles.count, 2);
+  assert.equal(local.constrainDistance(origin, forward, 4), obstacles.constrainDistance(origin, forward, 4));
+  assert.equal(local.constrainSightline(origin, forward, 4), obstacles.constrainSightline(origin, forward, 4));
+  assert.equal(obstacles.canOccupy(new Vector3(40, -1, 0), new Vector3(0, 1, 0)), false);
+});
+
 function building(scene, position, size = [2, 3, 2]) {
   const mesh = new Mesh(new BoxGeometry(...size), material);
   mesh.position.set(...position);

@@ -2,7 +2,9 @@
 const PRESETS = [
   { id: 'pier-start', label: '碼頭起點 · 0 封', location: [-8.6, -17.6], step: 0 },
   { id: 'pier-neighbour', label: '周伯附近 · 0 封', location: [2.744322047885397, -12.022907746472661], step: 0 },
+  { id: 'pier-safe-approach', label: '新增樣本 · 周伯南側安全入口', location: [2.609183273044691, -18.944022948523674], step: 0 },
   { id: 'tram-entrance', label: '電車街入口 · 1 封', location: [22, -33], step: 1 },
+  { id: 'tram-safe-approach', label: '新增樣本 · 電車站南側安全入口', location: [21.99110819994345, -23.945192601370945], step: 1 },
   { id: 'boc-corner', label: '中銀轉角 · 遮擋案例', location: [14, -23.5], step: 1 },
 ];
 

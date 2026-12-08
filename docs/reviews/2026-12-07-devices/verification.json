@@ -1,0 +1,53 @@
+{
+  "timezone": "America/New_York",
+  "build": {
+    "css": "index-CV22duMa.css",
+    "passed": true,
+    "javascript": "index-sFAU7vwH.js",
+    "portable": true
+  },
+  "reviewDate": "2026-12-07",
+  "captures": [
+    {
+      "bytes": 81269,
+      "sha256": "bf96e435105f60185a8426b84a575abccc0b65e79c14758fc85d9de93b8efa31",
+      "file": "01-radio-ready.jpg"
+    },
+    {
+      "bytes": 74100,
+      "sha256": "56897af96168b79b54eb212db60626d3153e1fecb3ee1f4853a8b98c8b88a337",
+      "file": "02-bell-ready.jpg"
+    },
+    {
+      "bytes": 40236,
+      "sha256": "8cca585d42d07e04564a6fc2007ef9c7133a3d8e758030a8621276d8f75e9480",
+      "file": "03-bell-mobile.jpg"
+    },
+    {
+      "bytes": 81988,
+      "sha256": "d424dbcca5dd7c0b36645753c1a72c3e3c562e9fa3a11b633bd7a00c8517302d",
+      "file": "04-pier-dialogue.jpg"
+    },
+    {
+      "bytes": 77290,
+      "sha256": "0a64c8dab652cee2a51f3eafe2c0b7bd7a2eaa945d9749dcc19307467dbbfefa",
+      "file": "05-tram-entrance.jpg"
+    },
+    {
+      "bytes": 67572,
+      "sha256": "f8e96854f7bec7f0a3537e3f5f5daef88fcd5155685f05dbea5381ba4f2795d8",
+      "file": "06-corner-follow.jpg"
+    },
+    {
+      "bytes": 76260,
+      "sha256": "79f55d9bbbc2736b9eb8cdee14ba0688d0903daec2e17c78e376d3a59986d5ad",
+      "file": "07-production-preview.jpg"
+    }
+  ],
+  "tests": {
+    "command": "node --test",
+    "passed": 135,
+    "failed": 0
+  },
+  "evidence": "REVIEW.md"
+}

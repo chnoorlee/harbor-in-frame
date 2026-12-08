@@ -12,7 +12,7 @@ const BODY_HEIGHTS = [0.25, 1.05, 1.95].map(height => height * CHARACTER_UNIT);
  * The returned pose is reused on the next call. This never changes the input
  * movement basis; viewForward tells the caller which way the solved view faces.
  */
-export function createFollowSolver(obstacles) {
+export function createFollowSolver(obstacles, { sightObstacles = obstacles } = {}) {
   const sampler = createFollowPose();
   const facing = new Vector3();
   const eye = new Vector3();
@@ -29,7 +29,7 @@ export function createFollowSolver(obstacles) {
     distance: 0, minDistance: 0, fov: 48, yaw: 0, elevation: FOLLOW_ELEVATION, clear: false,
   };
 
-  function bodyVisibility(viewEye, position, normal) {
+  function bodyVisibility(viewEye, position, normal, viewObstacles = sightObstacles) {
     eyeOffset.subVectors(viewEye, position);
     bodySide.crossVectors(normal, eyeOffset);
     if (bodySide.lengthSq() < 1e-10) bodySide.set(1, 0, 0).addScaledVector(normal, -normal.x);
@@ -44,14 +44,16 @@ export function createFollowSolver(obstacles) {
         if (length < 1e-8) continue;
         // Cast from the camera: a shoulder inside a wall must not trigger the
         // obstacle solver's allowance for a focus that starts inside a solid.
-        visibility = Math.min(visibility, obstacles.constrainDistance(viewEye, ray, length) / length);
+        const sightline = viewObstacles.constrainSightline ?? viewObstacles.constrainDistance;
+        visibility = Math.min(visibility, sightline(viewEye, ray, length) / length);
       }
     }
     return visibility;
   }
 
   function isBodyVisible(viewEye, position, normal) {
-    return bodyVisibility(viewEye, position, normal) >= 0.995;
+    const query = sightObstacles.querySphere?.(position, viewEye.distanceTo(position) + BODY_HEIGHT) ?? sightObstacles;
+    return bodyVisibility(viewEye, position, normal, query) >= 0.995;
   }
 
   function framingDistance(pose, options, elevation, aspect) {
@@ -95,6 +97,12 @@ export function createFollowSolver(obstacles) {
       previousYaw + nearbyStep, previousYaw - nearbyStep,
       previousYaw + 2 * nearbyStep, previousYaw - 2 * nearbyStep];
     Object.assign(sampleOptions, options);
+    // This radius encloses every yaw, elevation and shorter boom considered
+    // below. The pose's distance and focus offset do not depend on yaw.
+    const initial = sampler.sample(options);
+    const searchRadius = initial.distance + initial.focus.distanceTo(options.position) + BODY_HEIGHT;
+    const boomObstacles = obstacles.querySphere?.(options.position, searchRadius) ?? obstacles;
+    const viewObstacles = sightObstacles.querySphere?.(options.position, searchRadius) ?? sightObstacles;
     let bestFallback = -Infinity;
     let solved = false;
     let lastElevation = -Infinity;
@@ -113,7 +121,7 @@ export function createFollowSolver(obstacles) {
         sampleOptions.forward = facing;
         sampleOptions.elevation = elevation;
         const pose = sampler.sample(sampleOptions);
-        const available = obstacles.constrainDistance(pose.focus, pose.back, pose.distance);
+        const available = boomObstacles.constrainDistance(pose.focus, pose.back, pose.distance);
         const minDistance = framingDistance(pose, options, elevation, aspect);
 
         for (let boomIndex = 0; boomIndex < BOOM_RATIOS.length; boomIndex++) {
@@ -121,7 +129,7 @@ export function createFollowSolver(obstacles) {
           if (distance > available + 0.015) continue;
           if (distance < minDistance) continue;
           eye.copy(pose.focus).addScaledVector(pose.back, distance);
-          const visibility = bodyVisibility(eye, options.position, options.normal);
+          const visibility = bodyVisibility(eye, options.position, options.normal, viewObstacles);
           const clear = visibility >= 0.995;
           const yawChange = Math.abs(Math.atan2(Math.sin(yaw - recoveryYaw), Math.cos(yaw - recoveryYaw)));
           const score = Math.abs(yaw) * .035 + yawChange * .30
@@ -149,7 +157,7 @@ export function createFollowSolver(obstacles) {
       sampleOptions.forward = facing;
       sampleOptions.elevation = baseElevation;
       const pose = sampler.sample(sampleOptions);
-      const distance = Math.max(CAMERA_MIN_DISTANCE, obstacles.constrainDistance(pose.focus, pose.back, pose.distance));
+      const distance = Math.max(CAMERA_MIN_DISTANCE, boomObstacles.constrainDistance(pose.focus, pose.back, pose.distance));
       save(pose, distance, framingDistance(pose, options, baseElevation, aspect), 0, baseElevation, false);
     }
     return result;

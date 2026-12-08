@@ -9,13 +9,12 @@ const SOLO_SEARCH = [
   ...ELEVATIONS.slice(0, 3).map(elevation => ({elevation, offsets:FRONT_OFFSETS})),
   ...CONVERSATION_SEARCH,
 ];
-const BODY_HEIGHTS = [.3, 1.1, 2.05].map(height => height * CHARACTER_UNIT);
-const SOLO_BODY_SAMPLES = [[.02,.24], [.25,.46], [.45,.30], [1.1,.46], [1.55,.40], [1.95,.46], [2.05,.24]]
+const BODY_SAMPLES = [[.02,.24], [.25,.46], [.45,.30], [1.1,.46], [1.55,.40], [1.95,.46], [2.05,.24]]
   .map(([height, width]) => [height * CHARACTER_UNIT, width * CHARACTER_UNIT]);
 const BODY_ENDS = [0, BODY_HEIGHT];
 
 /** Frame both people above the paper dialogue; walls must not crop their bodies. */
-export function createConversationCamera(obstacles, { soloObstacles = obstacles } = {}) {
+export function createConversationCamera(obstacles, { soloObstacles = obstacles, dialogueObstacles = soloObstacles } = {}) {
   const result = {
     focus: new Vector3(), eye: new Vector3(), rotation: new Quaternion(),
     distance: 0, minDistance: 0, fov: 48, clear: false, elevation: .13, yaw: 0,
@@ -48,7 +47,7 @@ export function createConversationCamera(obstacles, { soloObstacles = obstacles 
       if (previous.valid && previous.aspect === aspect && previous.hasOther === Boolean(other)
         && previous.hero.equals(hero) && previous.normal.equals(normal) && previous.heading.equals(heading)
         && (!other || previous.other.equals(other))) return result;
-      const viewObstacles = other ? obstacles : soloObstacles;
+      const viewObstacles = other ? dialogueObstacles : soloObstacles;
       const sightline = viewObstacles.constrainSightline ?? viewObstacles.constrainDistance;
       const safeAspect = Math.max(.1, aspect);
       const portrait = MathUtils.clamp((1 - safeAspect) / .55, 0, 1);
@@ -116,15 +115,9 @@ export function createConversationCamera(obstacles, { soloObstacles = obstacles 
           for (let actorIndex = 0; actorIndex < actorCount; actorIndex++) {
             const actor = actorIndex ? other : hero;
             const actorUp = actorIndex ? otherUp : heroUp;
-            for (const height of BODY_HEIGHTS) {
-              point.copy(actor).addScaledVector(actorUp, height);
-              ray.subVectors(eye, point);
-              const span = ray.length();
-              if (other) visibility = Math.min(visibility, viewObstacles.constrainDistance(point, ray, span) / span);
-            }
-            if (!other) {
+            {
               bodySide.subVectors(eye, actor).crossVectors(actorUp, bodySide).normalize();
-              for (const [height, halfWidth] of SOLO_BODY_SAMPLES) for (const width of [-halfWidth, 0, halfWidth]) {
+              for (const [height, halfWidth] of BODY_SAMPLES) for (const width of [-halfWidth, 0, halfWidth]) {
                 point.copy(actor).addScaledVector(actorUp, height).addScaledVector(bodySide, width);
                 ray.subVectors(point, eye);
                 const span = ray.length();

@@ -94,7 +94,7 @@ export function createCameraObstacles(scene, {
   }
   visit(scene);
 
-  function constrainDistance(focus, direction, maxDistance, sightline = false) {
+  function constrainDistance(focus, direction, maxDistance, sightline = false, candidates = colliders) {
     if (!Number.isFinite(maxDistance) || maxDistance <= 0) return 0;
     const length = direction.length();
     if (!Number.isFinite(length) || length < 1e-10) return maxDistance;
@@ -102,7 +102,7 @@ export function createCameraObstacles(scene, {
     const dy = direction.y / length;
     const dz = direction.z / length;
     let closest = maxDistance;
-    for (const box of colliders) {
+    for (const box of candidates) {
       const cx = box.centerX - focus.x;
       const cy = box.centerY - focus.y;
       const cz = box.centerZ - focus.z;
@@ -244,5 +244,20 @@ export function createCameraObstacles(scene, {
   // A visibility ray has no camera-radius padding. In particular, touching the
   // deck at its endpoint is safe while a railing in front of a shin is not.
   const constrainSightline = (focus, direction, distance) => constrainDistance(focus, direction, distance, true);
-  return { constrainDistance, constrainSightline, canOccupy, count: colliders.length };
+  // A camera search casts many short rays around one actor. Filter once for
+  // that search so fine railings and posts need not rescan the whole island.
+  // This returns a separate query; navigation and other cameras stay unchanged.
+  function querySphere(origin, radius) {
+    const candidates = colliders.filter(box => {
+      const dx = box.centerX - origin.x, dy = box.centerY - origin.y, dz = box.centerZ - origin.z;
+      const reach = box.worldRadius + padding + radius;
+      return dx * dx + dy * dy + dz * dz <= reach * reach;
+    });
+    return {
+      constrainDistance: (focus, direction, distance) => constrainDistance(focus, direction, distance, false, candidates),
+      constrainSightline: (focus, direction, distance) => constrainDistance(focus, direction, distance, true, candidates),
+      count: candidates.length,
+    };
+  }
+  return { constrainDistance, constrainSightline, canOccupy, querySphere, count: colliders.length };
 }

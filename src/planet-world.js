@@ -854,7 +854,11 @@ function populate(scene) {
   }
   for(const [lon,lat] of [[18,-37],[144,-34],[270,-47]]) {
     for(let i=0;i<9;i++) {
-      const n=offset(normalAt(lon,lat),(wave(i,lon)-.5)*8,(wave(i,lat)-.5)*7);
+      // Two crowns used to sit directly across the southern tram entrance.
+      // Keep the grove, but flank that approach so the shelter and sign read
+      // at the normal low walking angle without lifting the camera.
+      const entranceShift=lon===18?(i===2?-1.6:i===5?1.6:0):0;
+      const n=offset(normalAt(lon,lat),(wave(i,lon)-.5)*8+entranceShift,(wave(i,lat)-.5)*7);
       if(coastDistance(n)>.072) tree(bind(n),.79+wave(i,lat+15)*.81,i+42);
     }
     const n=normalAt(lon,lat);

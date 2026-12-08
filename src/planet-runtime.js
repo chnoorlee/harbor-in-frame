@@ -6,6 +6,7 @@ import { createFerryVoyage } from './planet-ferry.js';
 import { RADIUS, normalAt, stops } from './planet-map.js';
 import { OPTIONAL_DISCOVERIES } from './planet-story.js';
 import { createPlanetWorld } from './planet-world.js';
+import { createStoryDevices } from './scene-devices.js';
 import { FOLLOW_ELEVATION, MIN_ELEVATION, MAX_ELEVATION, visibleAboveGlobe, followVerticalOffset } from './planet-camera.js';
 import { createFollowSolver } from './follow-camera-solver.js';
 import { createFollowTransport } from './camera-follow-motion.js';
@@ -16,7 +17,7 @@ import { createInkRenderer } from './ink-renderer.js';
 import { splitMotionFrame, wallSlideCandidates, createWalkCycle } from './character-motion.js';
 import { MOVEMENT_KEYS, createMovementKeys, createDragGesture } from './character-input.js';
 import { createCharacterLocomotion } from './character-locomotion.js';
-import { CHARACTER_SCALE, CHARACTER_UNIT, STEP_HEIGHT, COLLISION_HEIGHT, COLLISION_RADIUS, NAVIGATION_RADIUS, CAMERA_NEAR, CAMERA_CLEARANCE, CAMERA_MIN_DISTANCE, FERRY_CAMERA_ELEVATION, WALK_SPEED, RUN_SPEED, INTERACTION_DISTANCE, RESIDENT_OFFSET } from './character-metrics.js';
+import { CHARACTER_SCALE, CHARACTER_UNIT, BODY_HEIGHT, BODY_HALF_WIDTH, STEP_HEIGHT, COLLISION_HEIGHT, COLLISION_RADIUS, NAVIGATION_RADIUS, CAMERA_NEAR, CAMERA_CLEARANCE, CAMERA_MIN_DISTANCE, FERRY_CAMERA_ELEVATION, WALK_SPEED, RUN_SPEED, INTERACTION_DISTANCE, RESIDENT_OFFSET } from './character-metrics.js';
 
 const { clamp, damp, lerp } = THREE.MathUtils;
 const NORTH = new THREE.Vector3(0, 1, 0);
@@ -42,7 +43,7 @@ export function createPlanetRuntime({ canvas, onFrame, onReviewFrame, onInteract
   const noRuntime = {
     setMode: nothing, setPosition: nothing, setJoystick: nothing,
     resetView: nothing, setTarget: nothing, setFlags: nothing, showArrival: nothing, startFerry: () => false, setGuidedWalk: () => false,
-    setConversation: nothing, setOutfit: nothing, emote: nothing, jump: nothing,
+    setConversation: nothing, setOutfit: nothing, emote: nothing, jump: nothing, triggerDevice: nothing,
   };
   let renderer, world, inkRenderer;
   const scene = new THREE.Scene();
@@ -63,9 +64,9 @@ export function createPlanetRuntime({ canvas, onFrame, onReviewFrame, onInteract
 
   const camera = new THREE.PerspectiveCamera(20, 1, CAMERA_NEAR, 320);
   const obstacles = createCameraObstacles(scene, { radius: CAMERA_CLEARANCE, minDistance: CAMERA_MIN_DISTANCE });
-  const followSolver = createFollowSolver(obstacles);
   const followTransport = createFollowTransport();
   const soloObstacles = createCameraObstacles(scene, { radius: CAMERA_CLEARANCE, minDistance: CAMERA_NEAR, minThickness: .015, minFaceSize: .03, minLength: .25, ignoreInside: false });
+  const followSolver = createFollowSolver(soloObstacles);
   const conversationCamera = createConversationCamera(obstacles, { soloObstacles });
   const footProbe = new THREE.Vector3();
   function canWalk(radial, radius = COLLISION_RADIUS) {
@@ -75,6 +76,12 @@ export function createPlanetRuntime({ canvas, onFrame, onReviewFrame, onInteract
     return obstacles.canOccupy(footProbe, radial, { radius, height: COLLISION_HEIGHT });
   }
   const streets = createStreetNavigation((radial) => canWalk(radial, NAVIGATION_RADIUS));
+  const standingProbe = new THREE.Vector3();
+  // Static placement needs the complete silhouette clear of small newsstands
+  // and railings. Keep the established locomotion/collision model unchanged.
+  const standingStreets = createStreetNavigation(radial => canWalk(radial, NAVIGATION_RADIUS)
+    && soloObstacles.canOccupy(standingProbe.copy(radial).multiplyScalar(groundRadius(radial)), radial,
+      { radius: BODY_HALF_WIDTH, height: BODY_HEIGHT }));
   const poseMatrix = new THREE.Matrix4();
   const transport = new THREE.Quaternion();
   const desiredOrbit = new THREE.Quaternion();
@@ -118,7 +125,8 @@ export function createPlanetRuntime({ canvas, onFrame, onReviewFrame, onInteract
     const side = new THREE.Vector3().crossVectors(NORTH, radial).normalize();
     const offset = stops.includes(stop) ? RESIDENT_OFFSET : 0.0;
     const residentRadial = radial.clone().multiplyScalar(Math.cos(offset)).addScaledVector(side, Math.sin(offset));
-    residentRadial.copy(streets.nearestWalkable(residentRadial, 3.0) ?? residentRadial);
+    residentRadial.copy(standingStreets.nearestWalkable(residentRadial, 3.0)
+      ?? streets.nearestWalkable(residentRadial, 3.0) ?? residentRadial);
     const actor = makeCharacter({ ...castColors[index % castColors.length], scale: 0.89 * CHARACTER_UNIT });
     const actorForward = localNorth(residentRadial, new THREE.Vector3()).negate();
     scene.add(actor.root);
@@ -126,6 +134,26 @@ export function createPlanetRuntime({ canvas, onFrame, onReviewFrame, onInteract
   });
   const residents = stopLocations.filter((stop) => stop.actor);
   for (const stop of residents) stop.actor.root.userData.residentId = stop.id;
+
+  const deviceAnchors = {};
+  for (const quest of ['pier', 'tram']) {
+    const resident = residents.find(stop => stop.id === quest);
+    const right = new THREE.Vector3().crossVectors(resident.residentRadial, resident.actorForward).normalize();
+    const angle = .56 / RADIUS;
+    const beside = resident.residentRadial.clone().multiplyScalar(Math.cos(angle)).addScaledVector(right, Math.sin(angle));
+    const walkable = streets.nearestWalkable(beside, .8) ?? beside;
+    deviceAnchors[quest] = {
+      normal: standingStreets.nearestWalkable(walkable, .8) ?? walkable,
+      forward: resident.actorForward.clone(),
+    };
+  }
+  // Add dynamic story props only after the world's static obstacle cache exists.
+  const devices = createStoryDevices(scene, { groundRadius, anchors: deviceAnchors });
+  for (const device of devices.items) stopLocations.push({
+    id: device.id, name: device.label, radial: device.normal,
+    walkRadial: device.normal, focus: device.focus, device,
+  });
+  const interactiveRoots = [...residents.map(stop => stop.actor.root), ...devices.items.map(device => device.root)];
 
   const guide = new THREE.Group();
   const trailTip = new THREE.ConeGeometry(0.175, 0.40, 3);
@@ -168,6 +196,7 @@ export function createPlanetRuntime({ canvas, onFrame, onReviewFrame, onInteract
   let jumpHeight = 0;
   let jumpVelocity = 0;
   let emoji = null;
+  let deviceGestureStart = -Infinity;
 
   poseMatrix.lookAt(INTRO_NORMAL, ORIGIN, NORTH).multiply(INTRO_ROLL);
   camera.quaternion.setFromRotationMatrix(poseMatrix);
@@ -223,7 +252,7 @@ export function createPlanetRuntime({ canvas, onFrame, onReviewFrame, onInteract
     guidedWalk = false;
     routeTarget = null;
     temp.normalize();
-    normal.copy(streets.nearestWalkable(temp, 5) ?? temp);
+    normal.copy(standingStreets.nearestWalkable(temp, 5) ?? streets.nearestWalkable(temp, 5) ?? temp);
     // Enter the street facing the next delivery, so the starting camera looks
     // along the waterfront instead of being forced above the tower behind it.
     forward.crossVectors(NORTH, normal).normalize();
@@ -284,15 +313,23 @@ export function createPlanetRuntime({ canvas, onFrame, onReviewFrame, onInteract
   }
 
   function setFlags(nextFlags) {
-    flags = nextFlags ?? {};
+    flags = { ...flags, ...nextFlags };
+    devices.setState(flags.deviceProgress);
   }
 
   function setConversation(id) {
-    conversation = id === 'hero' ? { id: 'hero' } : residents.find(stop => stop.id === id) ?? null;
-    if (conversation?.actor) {
-      heading.copy(conversation.residentRadial).addScaledVector(normal, -conversation.residentRadial.dot(normal)).normalize();
+    conversation = id === 'hero' ? { id: 'hero' } : stopLocations.find(stop => stop.id === id && (stop.actor || stop.device)) ?? null;
+    if (conversation?.actor || conversation?.device) {
+      const facing = conversation.residentRadial ?? conversation.radial;
+      tangent.copy(facing).addScaledVector(normal, -facing.dot(normal));
+      if (tangent.lengthSq() > 1e-8) heading.copy(tangent).normalize();
     }
     if (conversation) clearInput();
+  }
+
+  function triggerDevice(quest, event) {
+    devices.trigger(quest, event);
+    if ((quest === 'pier' && ['tune', 'receive'].includes(event)) || (quest === 'tram' && event === 'strike')) deviceGestureStart = time;
   }
 
   function setOutfit(parts) { hero.setOutfit?.(parts); }
@@ -305,16 +342,22 @@ export function createPlanetRuntime({ canvas, onFrame, onReviewFrame, onInteract
   function tapWorld(event) {
     pointerNdc.set((event.clientX - viewport.left) / viewport.width * 2 - 1, 1 - (event.clientY - viewport.top) / viewport.height * 2);
     raycaster.setFromCamera(pointerNdc, camera);
-    const hits = raycaster.intersectObjects(residents.map(stop => stop.actor.root), true);
-    if (hits.length) {
-      let actor = hits[0].object;
-      while (actor && !actor.userData.residentId) actor = actor.parent;
-      const stop = residents.find(item => item.id === actor?.userData.residentId);
-      const visible = obstacles.constrainDistance(camera.position, raycaster.ray.direction, hits[0].distance) >= hits[0].distance - .08;
-      if (visible && stop && Math.acos(clamp(normal.dot(stop.residentRadial), -1, 1)) * RADIUS <= INTERACTION_DISTANCE) {
+    const hits = raycaster.intersectObjects(interactiveRoots, true);
+    for (const hit of hits) {
+      let object = hit.object;
+      let visibleObject = true;
+      while (object && !object.userData.residentId && !object.userData.deviceId) {
+        visibleObject &&= object.visible;
+        object = object.parent;
+      }
+      if (!visibleObject || !object?.visible) continue;
+      const stop = stopLocations.find(item => item.id === (object.userData.residentId ?? object.userData.deviceId));
+      const visible = soloObstacles.constrainSightline(camera.position, raycaster.ray.direction, hit.distance) >= hit.distance - .025;
+      if (visible && stop && Math.acos(clamp(normal.dot(stop.residentRadial ?? stop.radial), -1, 1)) * RADIUS <= INTERACTION_DISTANCE) {
         onInteract?.(stop.id);
         return;
       }
+      break;
     }
     jump();
   }
@@ -535,9 +578,11 @@ export function createPlanetRuntime({ canvas, onFrame, onReviewFrame, onInteract
       lift += jumpHeight;
     }
 
+    const deviceGesture = !motionOff && time - deviceGestureStart < .55
+      ? Math.sin((time - deviceGestureStart) / .55 * Math.PI) * .09 : 0;
     hero.pose(walkCycle.advance(speed, delta, {
       active: mode === 'play', grounded: jumpHeight <= .005, reducedMotion: motionOff,
-    }), 0, 0, {
+    }), 0, deviceGesture, {
       phase: walkCycle.phase,
       strength: walkCycle.strength * (motionOff ? .28 / .59 : 1),
       run: walkCycle.run,
@@ -630,7 +675,7 @@ export function createPlanetRuntime({ canvas, onFrame, onReviewFrame, onInteract
       obstructionDirection.subVectors(camera.position, follow.focus);
       const actualDistance = obstructionDirection.length();
       obstructionDirection.normalize();
-      const clearDistance = obstacles.constrainDistance(follow.focus, obstructionDirection, actualDistance);
+      const clearDistance = soloObstacles.constrainDistance(follow.focus, obstructionDirection, actualDistance);
       if (follow.clear && (clearDistance < follow.minDistance || !followSolver.isBodyVisible(camera.position, hero.root.position, normal))) {
         // The lagging orbit can still be behind the obstruction we moved around.
         // Adopt the clear pose while retaining the courier's full silhouette.
@@ -641,7 +686,7 @@ export function createPlanetRuntime({ canvas, onFrame, onReviewFrame, onInteract
     }
 
     conversationBlend = motionOff ? Number(Boolean(conversation)) : damp(conversationBlend, Number(Boolean(conversation)), 7, delta);
-    if (conversation) talkPose = conversationCamera.sample({ hero: hero.root.position, other: conversation.actor?.root.position, normal, heading, aspect });
+    if (conversation) talkPose = conversationCamera.sample({ hero: hero.root.position, other: conversation.actor?.root.position ?? conversation.device?.root.position, normal, heading, aspect });
     if (talkPose && conversationBlend > .001) {
       camera.position.lerp(talkPose.eye, conversationBlend);
       camera.quaternion.slerp(talkPose.rotation, conversationBlend);
@@ -652,7 +697,8 @@ export function createPlanetRuntime({ canvas, onFrame, onReviewFrame, onInteract
     const streetOffset = viewport.width * .11 * wide * playBlend * (1 - arrivalBlend) * (1 - conversationBlend);
     const framingZoom = Math.max(currentZoom, 4.2 * CHARACTER_UNIT / Math.max(boomDistance, CAMERA_NEAR));
     const verticalOffset = followVerticalOffset({wide, zoom:framingZoom, ferry:ferryBlend}) * playBlend * (1 - arrivalBlend) * (1 - conversationBlend);
-    camera.setViewOffset(viewport.width, viewport.height, streetOffset, viewport.height * (verticalOffset + .10 * conversationBlend), viewport.width, viewport.height);
+    const deviceOffset = conversation?.device && viewport.width > 600 ? viewport.width * .12 * conversationBlend : 0;
+    camera.setViewOffset(viewport.width, viewport.height, streetOffset + deviceOffset, viewport.height * (verticalOffset + .10 * conversationBlend), viewport.width, viewport.height);
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
     // Keyboard, joystick and compass use the rendered view, including a lateral
@@ -713,7 +759,8 @@ export function createPlanetRuntime({ canvas, onFrame, onReviewFrame, onInteract
     return stopLocations.map((stop) => {
       const { id, radial } = stop;
       const markerNormal = stop.residentRadial ?? radial;
-      temp.copy(markerNormal).multiplyScalar(groundRadius(markerNormal) + 2.4 * CHARACTER_UNIT);
+      if (stop.focus) temp.copy(stop.focus);
+      else temp.copy(markerNormal).multiplyScalar(groundRadius(markerNormal) + 2.4 * CHARACTER_UNIT);
       const aboveHorizon = visibleAboveGlobe(camera.position, temp, RADIUS + 0.08);
       projected.copy(temp).project(camera);
       return {
@@ -743,6 +790,7 @@ export function createPlanetRuntime({ canvas, onFrame, onReviewFrame, onInteract
       // Keep one zero-time placement on the opening frame, then advance
       // movement/collision in short steps even when a rendered frame is slow.
       for (let step = 0; step < Math.max(1, timing.steps); step++) updatePlayer(timing.stepDelta, motionOff);
+      devices.update(delta, { motion: !motionOff });
       updateCamera(delta, motionOff);
       const guidance = updateGuidance();
       world.animate(time, {
@@ -752,6 +800,7 @@ export function createPlanetRuntime({ canvas, onFrame, onReviewFrame, onInteract
       inkRenderer.render(scene, camera);
       if (emoji && time - emoji.started > 2.8) emoji = null;
       onFrame?.({
+        delta,
         position: (ferry?.voyage.departure ?? normal).toArray(),
         waypoints: frameWaypoints(),
         arrival: arrivalStart !== null,
@@ -782,5 +831,5 @@ export function createPlanetRuntime({ canvas, onFrame, onReviewFrame, onInteract
     }
   });
 
-  return { setMode, setPosition, setJoystick, resetView, setTarget, setFlags, showArrival, startFerry, setGuidedWalk, setConversation, setOutfit, emote, jump };
+  return { setMode, setPosition, setJoystick, resetView, setTarget, setFlags, showArrival, startFerry, setGuidedWalk, setConversation, setOutfit, emote, jump, triggerDevice };
 }

@@ -6,6 +6,9 @@ import { createPlanetRuntime } from './planet-runtime.js';
 import { createAmbientAudio } from './ambient-audio.js';
 import { INTERACTION_DISTANCE } from './character-metrics.js';
 import { normalizeWeather } from './weather-state.js';
+import { normalizeDeviceProgress, mergeDeviceProgress, beginDevice, canAcceptDeviceCompletion } from './delivery-devices.js';
+import { createDevicePanel } from './device-panel.js';
+import { panelKeyAction } from './panel-input.js';
 
 const el = (id) => document.getElementById(id);
 const stage = el('stage');
@@ -13,7 +16,12 @@ const panel = el('panel');
 const world = el('world');
 const stick = el('joystick');
 const positionAtStart = normalAt(-8.6, -17.6).toArray();
-const places = [...stops, ...OPTIONAL_DISCOVERIES, ...HARBOUR_SITES];
+const devicePlaces = stops.slice(0, 2).map((place, index) => ({
+  ...place, id: index ? 'tram-bell' : 'pier-radio', quest: place.id, person: null,
+  name: index ? '阿澄的車鈴' : '碼頭對講機',
+  guide: index ? '到阿澄身旁輕敲車鈴兩下，再讓餘音自然落下。' : '轉動周伯身旁的對講機旋鈕，聽聽船務台的回音。',
+}));
+const places = [...stops, ...OPTIONAL_DISCOVERIES, ...HARBOUR_SITES, ...devicePlaces];
 const optionalIds = new Set(OPTIONAL_DISCOVERIES.map(({ id }) => id));
 const sites = new Map(HARBOUR_SITES.map((site) => [site.id, site]));
 const docks = new Map(FERRY_DOCKS.map((dock) => [dock.id, dock]));
@@ -40,9 +48,11 @@ let awaitingArrival = false;
 let ferryRide = null;
 let navTarget = null;
 let currentPlaceName = '';
+let devicePanel = null;
+let discardDeviceDelta = false;
 
 function freshState() {
-  return { run: 'first-voyage', step: 0, found: [], visited: [], mapVersion, position: positionAtStart, started: false, sound: false, atmosphere: normalizeWeather(), outfit: { hair: 0, top: 0, bottom: 0, shoes: 0 } };
+  return { run: 'first-voyage', step: 0, deviceProgress: normalizeDeviceProgress(null, 0), found: [], visited: [], mapVersion, position: positionAtStart, started: false, sound: false, atmosphere: normalizeWeather(), outfit: { hair: 0, top: 0, bottom: 0, shoes: 0 } };
 }
 
 function readSave() {
@@ -59,6 +69,7 @@ function readSave() {
     }
     if (typeof data.run === 'string') state.run = data.run;
     if (Number.isInteger(data.step) && data.step >= 0 && data.step <= stops.length) state.step = data.step;
+    state.deviceProgress = normalizeDeviceProgress(data.deviceProgress, state.step);
     if (Array.isArray(data.found)) state.found = [...new Set(data.found.filter((id) => optionalIds.has(id)))];
     if (Array.isArray(data.visited)) state.visited = [...new Set(data.visited.filter((id) => sites.has(id)))];
     if (data.mapVersion === mapVersion && Array.isArray(data.position) && data.position.length === 3 && data.position.every(Number.isFinite)) {
@@ -97,16 +108,21 @@ function save({ report = false, reset = false, soundOnly = false } = {}) {
     const moved = Math.hypot(...state.position.map((axis, index) => axis - lastPositionSent[index])) > .002;
     if (!reset) {
       state.step = Math.max(current.step, state.step);
+      state.deviceProgress = mergeDeviceProgress(state.deviceProgress, current.deviceProgress, state.step);
       state.found = [...new Set([...current.found, ...state.found])];
       state.visited = [...new Set([...current.visited, ...state.visited])];
       if (state.found.includes(pinned)) pinned = null;
       state.started ||= current.started;
       state.sound = current.sound;
     }
+    state.deviceProgress = normalizeDeviceProgress(state.deviceProgress, state.step);
     localStorage.setItem(saveKey, JSON.stringify({ ...state, position: moved || reset ? state.position : current.position }));
     if (moved || reset) lastPositionSent = state.position;
     savePending = false;
-    if (state.step !== previousStep || pinned !== previousPin) sync();
+    if (state.step !== previousStep || pinned !== previousPin) {
+      if (state.step !== previousStep && panel.open && panel.dataset.kind === 'device') panel.close();
+      sync();
+    }
     else updateLabels();
   } catch {
     if (!soundOnly) savePending = true;
@@ -171,7 +187,9 @@ function paragraph(content, cssClass = '') {
 }
 
 function target() {
-  return places.find(({ id }) => id === pinned) ?? stops[state.step] ?? null;
+  const current = stops[state.step];
+  const device = devicePlaces.find(({ quest }) => quest === current?.id && ['active', 'ready'].includes(state.deviceProgress[quest]?.phase));
+  return places.find(({ id }) => id === pinned) ?? device ?? current ?? null;
 }
 
 function navigationTarget(selected, position) {
@@ -242,12 +260,13 @@ function sync() {
   runtime?.setMode(panel.open ? 'paused' : active ? 'play' : 'intro');
   navTarget = navigationTarget(target(), lastFrame?.position ?? state.position);
   runtime?.setTarget(navTarget?.id ?? null);
-  runtime?.setFlags({ completed: stops.slice(0, state.step).map(({ id }) => id), beaconLit: state.step === stops.length, awaitingArrival, trail: false, atmosphere: state.atmosphere });
+  runtime?.setFlags({ completed: stops.slice(0, state.step).map(({ id }) => id), deviceProgress: state.deviceProgress, beaconLit: state.step === stops.length, awaitingArrival, trail: false, atmosphere: state.atmosphere });
   updateLabels();
 }
 
 function openPanel(kicker, title, content, actions, { focusClose = false, kind = 'menu', conversationId = null } = {}) {
   if (ferryRide) return;
+  if (kind !== 'device') devicePanel = null;
   panel.dataset.kind = kind;
   panel.dataset.speaker = conversationId === 'hero' ? 'hero' : 'neighbour';
   runtime?.setConversation?.(conversationId);
@@ -297,7 +316,15 @@ function showDialogue(id, name, title, text, actions) {
 }
 
 function finishStep(place, story) {
+  if (stops[state.step] !== place) return false;
+  const saved = readSave();
+  if (saved && (saved.run !== state.run || saved.step > state.step)) {
+    adoptSavedJourney(saved);
+    notify('已載入另一個分頁保存的旅程。');
+    return false;
+  }
   state.step = Math.max(state.step, stops.indexOf(place) + 1);
+  state.deviceProgress = normalizeDeviceProgress(state.deviceProgress, state.step);
   if (lastFrame) state.position = lastFrame.position;
   pinned = null;
   nearest = null;
@@ -309,6 +336,28 @@ function finishStep(place, story) {
     finished ? button('看晚歸的船靠岸', watchArrival, 'primary') : button('送下一封信', () => panel.close(), 'primary'),
     button('翻開手記', showJournal),
   ]);
+  return true;
+}
+
+function adoptSavedJourney(saved) {
+  const changedRun = saved.run !== state.run;
+  devicePanel = null;
+  if (panel.open) panel.close();
+  state = saved;
+  pinned = nearest = null;
+  if (changedRun) {
+    awaitingArrival = false;
+    active &&= saved.started;
+    lastFrame = null;
+    lastPositionSent = saved.position;
+    nearbyDock = null;
+    showCrossing(null);
+    runtime.setPosition(saved.position);
+    runtime.setOutfit(saved.outfit);
+    runtime.resetView();
+  }
+  ambient.setEnabled(active && state.sound);
+  sync();
 }
 
 function letterCard(story, place) {
@@ -341,10 +390,62 @@ function watchArrival() {
 }
 
 function showEvent(place, story) {
+  const device = devicePlaces.find(({ quest }) => quest === place.id);
   showDialogue(place.id, story.npc, story.title, story.greeting, [
-    button(story.action, () => startPuzzle(place, story), 'primary'),
+    button(device ? '接過這封信' : story.action, () => {
+      if (!device) return startPuzzle(place, story);
+      state.deviceProgress = beginDevice(state.deviceProgress, place.id, state.step);
+      pinned = null;
+      save({ report: true });
+      runtime.triggerDevice(place.id, 'receive');
+      nearest = null;
+      panel.close();
+      sync();
+      notify(device.guide);
+    }, 'primary'),
     button('稍後再來', () => panel.close()),
   ]);
+}
+
+function operateDevice(device) {
+  const quest = device.quest;
+  const place = stops[state.step];
+  if (place?.id !== quest || !['active', 'ready'].includes(state.deviceProgress[quest]?.phase)) return;
+  const run = state.run;
+  const valid = () => state.run === run && stops[state.step]?.id === quest;
+  const ui = createDevicePanel({ id: quest, progress: state.deviceProgress[quest],
+    onProgress(progress) {
+      if (!valid()) return;
+      state.deviceProgress[quest] = progress;
+      save();
+      runtime.setFlags({ deviceProgress: state.deviceProgress });
+    },
+    onEffect(event) {
+      if (!valid()) return;
+      runtime.triggerDevice(quest, event);
+      if (event === 'strike') tone([880]);
+      else if (event === 'tune') tone([220]);
+      else if (event === 'receive') tone([440, 587]);
+    },
+    onConfirm(progress) {
+      if (!valid()) return;
+      const saved = readSave() ?? state;
+      if (!canAcceptDeviceCompletion(state, saved, quest, progress.phase)) {
+        adoptSavedJourney(saved);
+        return;
+      }
+      devicePanel = null;
+      if (finishStep(place, PLANET_STORY[quest])) runtime.triggerDevice(quest, 'complete');
+      runtime.setFlags({ deviceProgress: state.deviceProgress });
+    },
+    onExit: () => panel.close(),
+  });
+  if (!valid()) return;
+  openPanel(quest === 'pier' ? '轉一轉，聽回音' : '叮、叮，晚安', device.name,
+    [ui.content], ui.actions, { kind: 'device', conversationId: device.id });
+  devicePanel = ui;
+  discardDeviceDelta = true;
+  ui.focus();
 }
 
 function startPuzzle(place, story) {
@@ -477,6 +578,7 @@ function interact(clickedId) {
     if (clickedPlace && distance < INTERACTION_DISTANCE) nearest = clickedPlace;
   }
   if (!active || panel.open || !nearest || ferryRide) return;
+  if (nearest.quest) return operateDevice(nearest);
   if (docks.has(nearest.id)) return boardFerry(nearest);
   if (sites.has(nearest.id)) return visitSite(nearest);
   if (optionalIds.has(nearest.id)) {
@@ -566,7 +668,7 @@ function showJournal() {
     ? '下一封：' + PLANET_STORY[nextStop.id].npc + '。' + nextStop.guide
     : '六封信都已送達。可以重讀街坊的回信，或繼續在維港兩岸走走。');
   openPanel(state.step + ' / ' + stops.length, '送信清單', [direction, mainList,
-    ...(nextStop ? [paragraph('走近街坊後按 E 或點對話泡泡。解謎時可展開「看提示」；上一封回信也留着下一站的線索。')] : []),
+    ...(nextStop ? [paragraph(state.step < 2 ? '走近街坊後按 E 或點對話泡泡。接過信後，試試他身旁的對講機或車鈴；機旁的小牌和舊車票留着線索。' : '走近街坊後按 E 或點對話泡泡。解謎時可展開「看提示」；上一封回信也留着下一站的線索。')] : []),
   ], [
     button('繼續走', () => panel.close(), 'primary'),
     ...(state.step === stops.length ? [button('重看晚歸的船靠岸', watchArrival)] : []),
@@ -697,6 +799,10 @@ function startWalking() {
 }
 
 function onFrame(frame) {
+  if (devicePanel && panel.open && panel.dataset.kind === 'device') {
+    devicePanel.tick(discardDeviceDelta ? 0 : frame.delta, !document.hidden);
+    discardDeviceDelta = false;
+  }
   if (!active || panel.open) return;
   lastFrame = frame;
   const control = frame.pointerControl;
@@ -742,7 +848,7 @@ function onFrame(frame) {
     });
     el('place-name').replaceChildren(...lines);
   }
-  const candidates = [stops[state.step], ...OPTIONAL_DISCOVERIES.filter(({ id }) => !state.found.includes(id)), ...docks.values()];
+  const candidates = [stops[state.step], ...devicePlaces.filter(({ quest }) => quest === stops[state.step]?.id && ['active', 'ready'].includes(state.deviceProgress[quest]?.phase)), ...OPTIONAL_DISCOVERIES.filter(({ id }) => !state.found.includes(id)), ...docks.values()];
   if (sites.has(pinned) && !docks.has(pinned)) candidates.push(sites.get(pinned));
 
   let closest = Infinity;
@@ -773,7 +879,7 @@ function onFrame(frame) {
   const interaction = el('interact');
   interaction.hidden = !nearest;
   if (nearest) {
-    el('interact-label').textContent = docks.has(nearest.id) ? ferryLabel(nearest)
+    el('interact-label').textContent = nearest.quest ? (nearest.quest === 'pier' ? '轉動對講機' : '輕敲車鈴') : docks.has(nearest.id) ? ferryLabel(nearest)
       : nearest.person ? '跟' + nearest.person + '談談' : sites.has(nearest.id) ? '看看' + nearest.name : '看一看';
     const point = byId.get(nearest.id);
     interaction.hidden = !point?.visible;
@@ -853,19 +959,24 @@ el('home').addEventListener('click', () => {
   el('start').focus();
 });
 panel.addEventListener('close', () => {
+  devicePanel = null;
   awaitingArrival = false;
   runtime.setConversation?.(null);
   sync();
   if (active) world.focus({ preventScroll: true });
 });
 window.addEventListener('keydown', event => {
-  if (event.repeat) return;
-  if (active && event.code === 'Tab' && !ferryRide) {
+  if (event.ctrlKey || event.altKey || event.metaKey) return;
+  const action = panelKeyAction({ code: event.code, repeat: event.repeat, active, panelOpen: panel.open,
+    kind: panel.dataset.kind, ferryRide: Boolean(ferryRide),
+    interactiveTarget: Boolean(event.target.closest?.('button, a, input, select, textarea, summary, [contenteditable="true"]')),
+    hasAdvance: Boolean(panel.querySelector('.advance')) });
+  if (action === 'journal') {
     event.preventDefault();
-    if (panel.open) panel.close(); else showJournal();
+    showJournal();
     return;
   }
-  if (!panel.open || panel.dataset.kind !== 'dialogue' || !['KeyE', 'Space', 'Enter'].includes(event.code)) return;
+  if (action !== 'advance' || event.target.matches?.('input, select, textarea, [contenteditable="true"]')) return;
   const next = panel.querySelector('.advance');
   if (next) {
     event.preventDefault();
@@ -873,6 +984,25 @@ window.addEventListener('keydown', event => {
     next.click();
   }
 }, true);
+document.addEventListener('visibilitychange', () => {
+  discardDeviceDelta = true;
+  if (document.hidden && panel.open && panel.dataset.kind === 'device') panel.close();
+});
+window.addEventListener('storage', event => {
+  if (event.key !== saveKey) return;
+  const saved = readSave();
+  if (!saved) return;
+  if (saved.run === state.run) {
+    saved.step = Math.max(saved.step, state.step);
+    saved.deviceProgress = mergeDeviceProgress(state.deviceProgress, saved.deviceProgress, saved.step);
+    saved.found = [...new Set([...state.found, ...saved.found])];
+    saved.visited = [...new Set([...state.visited, ...saved.visited])];
+  }
+  if (saved.run !== state.run || saved.step !== state.step || JSON.stringify(saved.deviceProgress) !== JSON.stringify(state.deviceProgress)) {
+    adoptSavedJourney(saved);
+    notify('旅程已與另一個分頁同步。');
+  }
+});
 window.addEventListener('pagehide', event => {
   if (event.persisted) ambient.pause(); else ambient.dispose();
   if (!active || !lastFrame) return;
@@ -890,12 +1020,13 @@ sync();
 // removes this development-only import from production builds.
 if (reviewMode) void import('./baseline-review.js').then(({ installBaselineReview }) => {
   reviewTools = installBaselineReview({
-    getState: () => ({ step: state.step, outfit: state.outfit, atmosphere: state.atmosphere, sound: state.sound,
+    getState: () => ({ step: state.step, deviceProgress: state.deviceProgress, outfit: state.outfit, atmosphere: state.atmosphere, sound: state.sound,
       panel: panel.open ? { kind: panel.dataset.kind, title: el('panel-title').textContent } : null }),
     applyPreset(preset) {
       if (panel.open) panel.close();
       state = { ...freshState(), run: 'baseline-' + preset.id, started: true, step: preset.step,
         position: normalAt(...preset.location).toArray(), atmosphere: { time: 'day', weather: 'clear' } };
+      state.deviceProgress = normalizeDeviceProgress(null, state.step);
       active = true;
       pinned = nearest = lastFrame = null;
       awaitingArrival = false;

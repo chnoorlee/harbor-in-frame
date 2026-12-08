@@ -1,0 +1,77 @@
+{
+  "capturedAt": "2026-12-08T03:07:54.364Z",
+  "preset": "tram-safe-approach",
+  "state": {
+    "step": 1,
+    "deviceProgress": {
+      "pier": {
+        "phase": "complete",
+        "channel": 0
+      },
+      "tram": {
+        "phase": "ready"
+      }
+    },
+    "outfit": {
+      "hair": 0,
+      "top": 0,
+      "bottom": 0,
+      "shoes": 0
+    },
+    "atmosphere": {
+      "time": "day",
+      "weather": "clear"
+    },
+    "sound": false,
+    "panel": {
+      "kind": "device",
+      "title": "阿澄的車鈴"
+    }
+  },
+  "position": [
+    0.34257112224334996,
+    -0.4038306221948609,
+    0.8482722763256165
+  ],
+  "heading": [
+    0.762720206556225,
+    0.6467285887074092,
+    -0.00013805561255578107
+  ],
+  "worldTime": 11.514234,
+  "mode": "paused",
+  "viewport": {
+    "width": 390,
+    "height": 844,
+    "deviceDpr": 1.0000000298023224,
+    "renderDpr": 1.0000000298023224,
+    "drawingWidth": 390,
+    "drawingHeight": 844
+  },
+  "camera": {
+    "eye": [
+      7.552298976541901,
+      -5.8883995194682655,
+      16.37355082922942
+    ],
+    "quaternion": [
+      0.2980465232711255,
+      0.5003916843685728,
+      0.8128814289206354,
+      -0.00046335377733002994
+    ],
+    "fov": 63.648427401981905,
+    "aspect": 0.46208530805687204,
+    "near": 0.035,
+    "view": {
+      "enabled": true,
+      "fullWidth": 390,
+      "fullHeight": 844,
+      "offsetX": 0,
+      "offsetY": 84.4,
+      "width": 390,
+      "height": 844
+    }
+  },
+  "reducedMotion": false
+}

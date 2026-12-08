@@ -1,0 +1,77 @@
+{
+  "capturedAt": "2026-12-08T03:08:27.547Z",
+  "preset": "pier-safe-approach",
+  "state": {
+    "step": 0,
+    "deviceProgress": {
+      "pier": {
+        "phase": "sealed",
+        "channel": 0
+      },
+      "tram": {
+        "phase": "sealed"
+      }
+    },
+    "outfit": {
+      "hair": 0,
+      "top": 0,
+      "bottom": 0,
+      "shoes": 0
+    },
+    "atmosphere": {
+      "time": "day",
+      "weather": "clear"
+    },
+    "sound": false,
+    "panel": {
+      "kind": "dialogue",
+      "title": "第一封 · 碼頭留個位"
+    }
+  },
+  "position": [
+    0.043057396729127936,
+    -0.3246442428452885,
+    0.9448556377427823
+  ],
+  "heading": [
+    0.014778812624060444,
+    0.945836199131439,
+    0.32430767969632773
+  ],
+  "worldTime": 21.210233999999986,
+  "mode": "paused",
+  "viewport": {
+    "width": 1280,
+    "height": 720,
+    "deviceDpr": 1.0000000298023224,
+    "renderDpr": 1.0000000298023224,
+    "drawingWidth": 1280,
+    "drawingHeight": 720
+  },
+  "camera": {
+    "eye": [
+      1.5164091746879964,
+      -7.433751542306751,
+      17.38357496703538
+    ],
+    "quaternion": [
+      0.7574861269626438,
+      0.11827641375049164,
+      0.14719769730533508,
+      0.6249466339756243
+    ],
+    "fov": 48.00027913471256,
+    "aspect": 1.7777777777777777,
+    "near": 0.035,
+    "view": {
+      "enabled": true,
+      "fullWidth": 1280,
+      "fullHeight": 720,
+      "offsetX": 0.0002436544423730425,
+      "offsetY": 71.99976949735992,
+      "width": 1280,
+      "height": 720
+    }
+  },
+  "reducedMotion": false
+}
